@@ -1,0 +1,8 @@
+{
+  "name": "Remix Wool Clash: Sheep Fight",
+  "description": "Fast-paced 5-lane sheep tug-of-war arcade battle game inspired by classic mobile Sheep Fight duels, featuring smart AI bots and 2-player same-device touch multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

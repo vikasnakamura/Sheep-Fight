@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Wool Clash: Sheep Fight">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#16a34a" />
+      <stop offset="55%" stop-color="#15803d" />
+      <stop offset="100%" stop-color="#14532d" />
+    </linearGradient>
+    <linearGradient id="crown" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#eab308" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+  <circle cx="256" cy="256" r="206" fill="#22c55e" opacity="0.22" />
+  <!-- Golden Horned Crown -->
+  <path d="M174 176 L196 118 L234 152 L256 104 L278 152 L316 118 L338 176 Z" fill="url(#crown)" stroke="#854d0e" stroke-width="10" stroke-linejoin="round" />
+  <!-- Fluffy Wool Cloud -->
+  <g fill="#fffdf7" stroke="#d6d3d1" stroke-width="6">
+    <circle cx="256" cy="242" r="96" />
+    <circle cx="174" cy="258" r="56" />
+    <circle cx="338" cy="258" r="56" />
+    <circle cx="192" cy="196" r="50" />
+    <circle cx="320" cy="196" r="50" />
+    <circle cx="204" cy="316" r="52" />
+    <circle cx="308" cy="316" r="52" />
+    <circle cx="256" cy="328" r="58" />
+  </g>
+  <!-- Ears -->
+  <ellipse cx="154" cy="254" rx="28" ry="18" transform="rotate(-18 154 254)" fill="#fed7aa" stroke="#78350f" stroke-width="6" />
+  <ellipse cx="358" cy="254" rx="28" ry="18" transform="rotate(18 358 254)" fill="#fed7aa" stroke="#78350f" stroke-width="6" />
+  <!-- Face -->
+  <ellipse cx="256" cy="274" rx="68" ry="62" fill="#f5d0a9" stroke="#78350f" stroke-width="7" />
+  <!-- Forehead tuft -->
+  <circle cx="234" cy="214" r="24" fill="#fffdf7" />
+  <circle cx="258" cy="208" r="26" fill="#fffdf7" />
+  <circle cx="280" cy="216" r="22" fill="#fffdf7" />
+  <!-- Eyes -->
+  <circle cx="230" cy="268" r="13" fill="#0f172a" />
+  <circle cx="282" cy="268" r="13" fill="#0f172a" />
+  <circle cx="234" cy="263" r="4.5" fill="#ffffff" />
+  <circle cx="286" cy="263" r="4.5" fill="#ffffff" />
+  <!-- Nose / Smile -->
+  <path d="M242 296 Q256 308 270 296" fill="none" stroke="#78350f" stroke-width="7" stroke-linecap="round" />
+  <!-- Blue Battle Scarf -->
+  <path d="M196 326 Q256 356 316 326 L306 364 Q256 388 206 364 Z" fill="#2563eb" stroke="#1e3a8a" stroke-width="7" stroke-linejoin="round" />
+  <path d="M286 346 L332 386 L298 394 L274 360 Z" fill="#3b82f6" stroke="#1e3a8a" stroke-width="6" stroke-linejoin="round" />
+</svg>
