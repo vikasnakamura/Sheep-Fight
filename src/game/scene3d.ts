@@ -823,7 +823,7 @@ export class SheepArena3D {
 
     // Animate windmill sails & butterflies
     if (this.windmillBlades) {
-      const windSpeed = sim.activeEvent?.kind === 'tailwind' ? 3.8 : 1.15;
+      const windSpeed = sim.activeEvent?.kind === 'tailwind' ? 2.6 : 0.95;
       this.windmillBlades.rotation.z = -sim.elapsedSec * windSpeed;
     }
     for (const bf of this.butterflies) {

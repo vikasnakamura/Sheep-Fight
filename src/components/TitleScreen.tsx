@@ -752,7 +752,7 @@ export function TitleScreen({
             <p>
               Tap lanes 1–5 to charge, swap your queue (Q) every 4s, and grab glowing{' '}
               <strong className="text-slate-900">Meadow Crates</strong>. Final 20s triggers{' '}
-              <strong className="text-amber-700">1.6× Mana Final Rush</strong>!
+              <strong className="text-amber-700">1.4× Mana Final Rush</strong>!
             </p>
           </div>
         </div>

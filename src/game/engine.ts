@@ -14,21 +14,21 @@ import type {
 } from './types.ts';
 
 export const LANE_COUNT = 5;
-export const MATCH_DURATION_SEC = 105;
+export const MATCH_DURATION_SEC = 120;
 export const MAX_BARN_HP = 120;
-export const SPAWN_COOLDOWN_SEC = 0.68;
+export const SPAWN_COOLDOWN_SEC = 1.05;
 export const SWAP_COOLDOWN_SEC = 4.0;
 export const MAX_MANA = 10;
-export const STARTING_MANA = 4;
-export const MANA_REGEN_PER_SEC = 0.85;
+export const STARTING_MANA = 2;
+export const MANA_REGEN_PER_SEC = 0.48;
 export const FINAL_RUSH_THRESHOLD_SEC = 20;
-export const FINAL_RUSH_MANA_MULT = 1.6;
+export const FINAL_RUSH_MANA_MULT = 1.4;
 export const FREEZE_DURATION_SEC = 5.0;
 export const FURY_DURATION_SEC = 5.0;
 export const TURBO_LANE_DURATION_SEC = 6.5;
-export const MEADOW_EVENT_DURATION_SEC = 10.0;
-export const MEADOW_EVENT_FIRST_SEC = 12.0;
-export const MEADOW_EVENT_INTERVAL_SEC = 21.0;
+export const MEADOW_EVENT_DURATION_SEC = 11.0;
+export const MEADOW_EVENT_FIRST_SEC = 20.0;
+export const MEADOW_EVENT_INTERVAL_SEC = 28.0;
 export const STAMPEDE_MAX_CHARGE = 100;
 
 // Scaled for tall vertical lanes so 20+ sheep can stack, march, and clash
@@ -37,7 +37,7 @@ export const SHEEP_CATALOG: Record<SheepKind, SheepConfig> = {
     kind: 'lamb',
     name: 'Speedy Lamb',
     weight: 1,
-    speed: 0.145,
+    speed: 0.098,
     damage: 8,
     halfHeight: 0.018,
     visualScale: 0.72,
@@ -48,7 +48,7 @@ export const SHEEP_CATALOG: Record<SheepKind, SheepConfig> = {
     kind: 'standard',
     name: 'Meadow Sheep',
     weight: 2,
-    speed: 0.115,
+    speed: 0.078,
     damage: 13,
     halfHeight: 0.022,
     visualScale: 0.9,
@@ -59,7 +59,7 @@ export const SHEEP_CATALOG: Record<SheepKind, SheepConfig> = {
     kind: 'ram',
     name: 'Horned Ram',
     weight: 3,
-    speed: 0.09,
+    speed: 0.062,
     damage: 19,
     halfHeight: 0.026,
     visualScale: 1.04,
@@ -70,7 +70,7 @@ export const SHEEP_CATALOG: Record<SheepKind, SheepConfig> = {
     kind: 'bomber',
     name: 'Wool Bomber',
     weight: 2,
-    speed: 0.122,
+    speed: 0.082,
     damage: 14,
     halfHeight: 0.022,
     visualScale: 0.92,
@@ -81,7 +81,7 @@ export const SHEEP_CATALOG: Record<SheepKind, SheepConfig> = {
     kind: 'knight',
     name: 'Shield Knight',
     weight: 4,
-    speed: 0.086,
+    speed: 0.058,
     damage: 20,
     halfHeight: 0.027,
     visualScale: 1.08,
@@ -92,7 +92,7 @@ export const SHEEP_CATALOG: Record<SheepKind, SheepConfig> = {
     kind: 'giant',
     name: 'Mega Titan',
     weight: 5,
-    speed: 0.07,
+    speed: 0.048,
     damage: 30,
     halfHeight: 0.032,
     visualScale: 1.24,
@@ -103,7 +103,7 @@ export const SHEEP_CATALOG: Record<SheepKind, SheepConfig> = {
     kind: 'king',
     name: 'Golden King',
     weight: 4,
-    speed: 0.125,
+    speed: 0.086,
     damage: 24,
     halfHeight: 0.028,
     visualScale: 1.1,
@@ -198,7 +198,7 @@ export function createSimulation(mode: GameMode, difficulty: Difficulty): Simula
       powersUsed: 0,
       usedPowers: [],
       pickupsClaimed: 0,
-      stampedeCharge: 15,
+      stampedeCharge: 0,
       stampedeUsed: 0,
       streak: 0,
       lastGateHitAt: -10,
@@ -219,7 +219,7 @@ export function createSimulation(mode: GameMode, difficulty: Difficulty): Simula
       powersUsed: 0,
       usedPowers: [],
       pickupsClaimed: 0,
-      stampedeCharge: 15,
+      stampedeCharge: 0,
       stampedeUsed: 0,
       streak: 0,
       lastGateHitAt: -10,
@@ -227,7 +227,7 @@ export function createSimulation(mode: GameMode, difficulty: Difficulty): Simula
     },
     sheep: [],
     pickups: [],
-    pickupSpawnTimer: 6.5,
+    pickupSpawnTimer: 11.0,
     particles: [],
     shockwaves: [],
     spellEffects: [],
@@ -241,8 +241,8 @@ export function createSimulation(mode: GameMode, difficulty: Difficulty): Simula
     nextId: 1,
     nextAudioSeq: 1,
     audioCues: [],
-    aiThinkTimer: 0.55,
-    aiPowerTimer: 3.5,
+    aiThinkTimer: 0.85,
+    aiPowerTimer: 8.5,
     screenShake: 0,
     winner: null,
     lastClashSoundAt: 0,
@@ -303,7 +303,7 @@ export function spawnSheep(sim: SimulationState, team: Team, lane: number): bool
   player.queue = [player.queue[1], rollRandomSheep()];
   player.cooldown = player.maxCooldown;
   player.spawnedCount += 1;
-  player.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, player.stampedeCharge + 5);
+  player.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, player.stampedeCharge + 3);
   sim.laneEffects[lane] = { flash: 1, team };
 
   const laneX = (lane + 0.5) / LANE_COUNT;
@@ -376,7 +376,7 @@ export function triggerStampede(sim: SimulationState, team: Team): boolean {
       lane,
       y,
       weight: cfg.weight,
-      baseSpeed: cfg.speed * 1.12,
+      baseSpeed: cfg.speed * 1.05,
       damage: cfg.damage,
       halfHeight: cfg.halfHeight,
       visualScale: cfg.visualScale,
@@ -384,7 +384,7 @@ export function triggerStampede(sim: SimulationState, team: Team): boolean {
       winningPush: 0,
       phase: Math.random() * Math.PI * 2,
       frozenTimer: 0,
-      furyTimer: 4.0,
+      furyTimer: 3.2,
       berryBuffed: false,
       hasExploded: false,
     });
@@ -473,7 +473,7 @@ function triggerRandomMeadowEvent(sim: SimulationState) {
       kind,
       lane: -1,
       title: 'Tailwind Surge',
-      subtitle: 'All flocks sprint 45% faster!',
+      subtitle: 'All flocks sprint 28% faster!',
       timeLeft: MEADOW_EVENT_DURATION_SEC,
       duration: MEADOW_EVENT_DURATION_SEC,
     };
@@ -482,7 +482,7 @@ function triggerRandomMeadowEvent(sim: SimulationState) {
       id: sim.nextId++,
       x: 0.5,
       y: 0.5,
-      text: 'TAILWIND! 1.45× SPEED',
+      text: 'TAILWIND! 1.28× SPEED',
       color: '#0d9488',
       life: 1.5,
       maxLife: 1.5,
@@ -536,8 +536,8 @@ function triggerRandomMeadowEvent(sim: SimulationState) {
         kind: rollRandomPickupKind(),
         lane,
         y: 0.38 + Math.random() * 0.24,
-        life: 14,
-        maxLife: 14,
+        life: 16,
+        maxLife: 16,
         bobPhase: Math.random() * Math.PI * 2,
       });
       const lx = (lane + 0.5) / LANE_COUNT;
@@ -1115,7 +1115,7 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       id: sim.nextId++,
       x: 0.5,
       y: 0.5,
-      text: 'FINAL RUSH! 1.6× MANA',
+      text: 'FINAL RUSH! 1.4× MANA',
       color: '#f59e0b',
       life: 1.7,
       maxLife: 1.7,
@@ -1164,12 +1164,12 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
         kind,
         lane,
         y: 0.4 + Math.random() * 0.2,
-        life: 14,
-        maxLife: 14,
+        life: 16,
+        maxLife: 16,
         bobPhase: Math.random() * Math.PI * 2,
       });
     }
-    sim.pickupSpawnTimer = 10.0 + Math.random() * 3.5;
+    sim.pickupSpawnTimer = 15.0 + Math.random() * 5.0;
   }
 
   for (const p of sim.pickups) {
@@ -1186,10 +1186,10 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       spawnSheep(sim, 'P2', lane);
       const reactionDelay =
         sim.difficulty === 'FIERCE'
-          ? 0.08 + Math.random() * 0.16
+          ? 0.25 + Math.random() * 0.25
           : sim.difficulty === 'NORMAL'
-            ? 0.22 + Math.random() * 0.3
-            : 0.45 + Math.random() * 0.55;
+            ? 0.55 + Math.random() * 0.4
+            : 0.95 + Math.random() * 0.6;
       sim.aiThinkTimer = reactionDelay;
     }
 
@@ -1201,7 +1201,7 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
         tryAiCastPower(sim);
       }
       sim.aiPowerTimer =
-        sim.difficulty === 'FIERCE' ? 2.4 : sim.difficulty === 'NORMAL' ? 4.0 : 6.5;
+        sim.difficulty === 'FIERCE' ? 4.5 : sim.difficulty === 'NORMAL' ? 6.5 : 9.5;
     }
   }
 
@@ -1223,16 +1223,16 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
 
     const turbo = sim.laneTurbo[lane];
 
-    const tailwindMul = sim.activeEvent?.kind === 'tailwind' ? 1.45 : 1;
+    const tailwindMul = sim.activeEvent?.kind === 'tailwind' ? 1.28 : 1;
     const heavyGravityActive = sim.activeEvent?.kind === 'heavy_gravity';
 
     for (const s of laneSheep) {
       s.clashing = false;
       s.winningPush = 0;
       if (s.frozenTimer <= 0) {
-        const furyMul = s.furyTimer > 0 ? 1.65 : 1;
-        const turboMul = turbo && turbo.timer > 0 && turbo.team === s.team ? 1.45 : 1;
-        s.phase += clampedDt * (s.baseSpeed * furyMul * turboMul * tailwindMul * 46);
+        const furyMul = s.furyTimer > 0 ? 1.35 : 1;
+        const turboMul = turbo && turbo.timer > 0 && turbo.team === s.team ? 1.28 : 1;
+        s.phase += clampedDt * (s.baseSpeed * furyMul * turboMul * tailwindMul * 40);
       }
     }
 
@@ -1258,8 +1258,8 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
 
       const effectiveSpeed = (s: SheepEntity) => {
         if (s.frozenTimer > 0) return 0;
-        const furyMul = s.furyTimer > 0 ? 1.65 : 1;
-        const turboMul = turbo && turbo.timer > 0 && turbo.team === s.team ? 1.45 : 1;
+        const furyMul = s.furyTimer > 0 ? 1.35 : 1;
+        const turboMul = turbo && turbo.timer > 0 && turbo.team === s.team ? 1.28 : 1;
         return s.baseSpeed * furyMul * turboMul * tailwindMul;
       };
 
@@ -1363,7 +1363,7 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
         const net = p1Weight - p2Weight;
 
         const pushSpeed =
-          Math.abs(net) < 0.05 ? 0 : Math.min(0.13, 0.028 + Math.abs(net) * 0.018);
+          Math.abs(net) < 0.05 ? 0 : Math.min(0.082, 0.018 + Math.abs(net) * 0.012);
         const dy =
           Math.abs(net) < 0.05 ? 0 : (net > 0 ? -pushSpeed : pushSpeed) * clampedDt;
 
@@ -1380,8 +1380,8 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
         }
 
         // Clashing builds Stampede excitement for both sides
-        sim.p1.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p1.stampedeCharge + clampedDt * 4.5);
-        sim.p2.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p2.stampedeCharge + clampedDt * 4.5);
+        sim.p1.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p1.stampedeCharge + clampedDt * 2.2);
+        sim.p2.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p2.stampedeCharge + clampedDt * 2.2);
 
         if (nowSec - sim.lastClashSoundAt > 0.34) {
           pushAudio(sim, { type: 'clash' });
@@ -1436,7 +1436,7 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       claimedIds.add(pickup.id);
       const teamPlayer = claimerSheep.team === 'P1' ? sim.p1 : sim.p2;
       teamPlayer.pickupsClaimed += 1;
-      teamPlayer.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, teamPlayer.stampedeCharge + 20);
+      teamPlayer.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, teamPlayer.stampedeCharge + 12);
       pushAudio(sim, { type: 'pickup' });
 
       const px = (pickup.lane + 0.5) / LANE_COUNT;
@@ -1444,8 +1444,8 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       let calloutColor = '#16a34a';
 
       if (pickup.kind === 'mana') {
-        teamPlayer.mana = Math.min(teamPlayer.maxMana, teamPlayer.mana + 2.5);
-        calloutText = '+2.5 MANA!';
+        teamPlayer.mana = Math.min(teamPlayer.maxMana, teamPlayer.mana + 2.0);
+        calloutText = '+2 MANA!';
         calloutColor = '#6366f1';
       } else if (pickup.kind === 'heal') {
         teamPlayer.hp = Math.min(teamPlayer.maxHp, teamPlayer.hp + 14);
@@ -1454,7 +1454,7 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       } else if (pickup.kind === 'berry') {
         claimerSheep.berryBuffed = true;
         claimerSheep.weight += 2;
-        claimerSheep.baseSpeed *= 1.25;
+        claimerSheep.baseSpeed *= 1.15;
         claimerSheep.visualScale *= 1.12;
         calloutText = '+2 WT BERRY!';
         calloutColor = '#e11d48';
@@ -1514,7 +1514,7 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       const dealt = isGoldenLane ? s.damage * 2 : s.damage;
       sim.p2.hp = Math.max(0, sim.p2.hp - dealt);
       sim.p1.gateDamageDealt += dealt;
-      if (sim.elapsedSec - sim.p1.lastGateHitAt <= 4.5) {
+      if (sim.elapsedSec - sim.p1.lastGateHitAt <= 5.5) {
         sim.p1.streak += 1;
       } else {
         sim.p1.streak = 1;
@@ -1525,9 +1525,9 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       sim.p1.mana = Math.min(sim.p1.maxMana, sim.p1.mana + 0.45 + streakMana + goldenMana);
       sim.p1.stampedeCharge = Math.min(
         STAMPEDE_MAX_CHARGE,
-        sim.p1.stampedeCharge + 18 + (sim.p1.streak >= 2 ? 6 : 0),
+        sim.p1.stampedeCharge + 12 + (sim.p1.streak >= 2 ? 4 : 0),
       );
-      sim.p2.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p2.stampedeCharge + 12);
+      sim.p2.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p2.stampedeCharge + 8);
       sim.p2.gateFlash = 1;
       sim.screenShake = Math.min(1, sim.screenShake + (dealt >= 24 ? 0.85 : 0.4));
       pushAudio(sim, { type: 'gateHit', damage: dealt });
@@ -1565,7 +1565,7 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       const dealt = isGoldenLane ? s.damage * 2 : s.damage;
       sim.p1.hp = Math.max(0, sim.p1.hp - dealt);
       sim.p2.gateDamageDealt += dealt;
-      if (sim.elapsedSec - sim.p2.lastGateHitAt <= 4.5) {
+      if (sim.elapsedSec - sim.p2.lastGateHitAt <= 5.5) {
         sim.p2.streak += 1;
       } else {
         sim.p2.streak = 1;
@@ -1576,9 +1576,9 @@ export function stepSimulation(sim: SimulationState, dt: number, nowSec: number)
       sim.p2.mana = Math.min(sim.p2.maxMana, sim.p2.mana + 0.45 + streakMana + goldenMana);
       sim.p2.stampedeCharge = Math.min(
         STAMPEDE_MAX_CHARGE,
-        sim.p2.stampedeCharge + 18 + (sim.p2.streak >= 2 ? 6 : 0),
+        sim.p2.stampedeCharge + 12 + (sim.p2.streak >= 2 ? 4 : 0),
       );
-      sim.p1.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p1.stampedeCharge + 12);
+      sim.p1.stampedeCharge = Math.min(STAMPEDE_MAX_CHARGE, sim.p1.stampedeCharge + 8);
       sim.p1.gateFlash = 1;
       sim.screenShake = Math.min(1, sim.screenShake + (dealt >= 24 ? 0.85 : 0.4));
       pushAudio(sim, { type: 'gateHit', damage: dealt });

@@ -1228,8 +1228,8 @@ export default function App() {
           }
           for (const s of sim.sheep) {
             if (s.frozenTimer <= 0) {
-              const furyMul = s.furyTimer > 0 ? 1.65 : 1;
-              s.phase += dt * (s.baseSpeed * furyMul * 46);
+              const furyMul = s.furyTimer > 0 ? 1.35 : 1;
+              s.phase += dt * (s.baseSpeed * furyMul * 40);
               if (!s.clashing) {
                 const dir = s.team === 'P1' ? -1 : 1;
                 s.y = Math.max(0.055, Math.min(0.945, s.y + dir * s.baseSpeed * furyMul * dt));
@@ -2252,7 +2252,7 @@ export default function App() {
               </div>
               <div className="bg-gradient-to-b from-indigo-50 to-indigo-100/70 rounded-xl p-2.5 border border-indigo-200 flex flex-col justify-between">
                 <div className="text-[11px] font-bold text-indigo-700 truncate">
-                  {hud.finalRush ? 'Mana (1.6×)' : 'Mana'}
+                  {hud.finalRush ? 'Mana (1.4×)' : 'Mana'}
                 </div>
                 <div className="font-mono text-lg font-bold text-indigo-950 tabular-nums">
                   {Math.floor(myMana)}/{myMaxMana}
