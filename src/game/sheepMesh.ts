@@ -8,11 +8,14 @@ export interface SheepMeshRig {
   bodyGroup: THREE.Group;
   headGroup: THREE.Group;
   legs: [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D];
+  contactShadow: THREE.Mesh;
+  teamRing: THREE.Mesh;
   iceCube: THREE.Mesh;
   furyRing: THREE.Mesh;
   berryRing: THREE.Mesh;
   weightSprite: THREE.Sprite;
   lastFuryState: boolean;
+  lastFrozenState: boolean;
   lastDisplayedWeight: number;
   baseWeight: number;
   fuseSpark: THREE.Mesh | null;
@@ -61,6 +64,9 @@ export class SheepAssetFactory {
   private iceMat: THREE.MeshStandardMaterial;
   private furyMat: THREE.MeshStandardMaterial;
   private berryMat: THREE.MeshStandardMaterial;
+  private teamBlueRingMat: THREE.MeshBasicMaterial;
+  private teamRedRingMat: THREE.MeshBasicMaterial;
+  private teamRingGeo: THREE.RingGeometry;
   private shadowMat: THREE.MeshBasicMaterial;
   private weightMatCache = new Map<string, THREE.SpriteMaterial>();
   private playerSkin: FlockSkinId;
@@ -81,6 +87,7 @@ export class SheepAssetFactory {
     this.bombCapGeo = this.trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 0.12, 10));
     this.iceGeo = this.trackGeo(new THREE.BoxGeometry(1.5, 1.45, 1.8));
     this.furyRingGeo = this.trackGeo(new THREE.TorusGeometry(0.82, 0.06, 8, 24));
+    this.teamRingGeo = this.trackGeo(new THREE.RingGeometry(0.68, 0.86, 24));
     this.shadowGeo = this.trackGeo(new THREE.CircleGeometry(0.75, 20));
 
     const skinCfg = FLOCK_SKINS[this.playerSkin] ?? FLOCK_SKINS.classic;
@@ -92,7 +99,13 @@ export class SheepAssetFactory {
       }),
     );
     this.darkWoolMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x4b3b34, roughness: 0.9, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x6b4b43,
+        emissive: 0x26120f,
+        emissiveIntensity: 0.25,
+        roughness: 0.85,
+        metalness: 0.0,
+      }),
     );
     this.goldWoolMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38, metalness: 0.35 }),
@@ -101,7 +114,7 @@ export class SheepAssetFactory {
       new THREE.MeshStandardMaterial({ color: skinCfg.faceHex, roughness: 0.62, metalness: 0.0 }),
     );
     this.darkFaceMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x82685b, roughness: 0.65, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({ color: 0xc29e8a, roughness: 0.62, metalness: 0.0 }),
     );
     this.pinkEarMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.55, metalness: 0.0 }),
@@ -116,10 +129,22 @@ export class SheepAssetFactory {
       new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.1, metalness: 0.05 }),
     );
     this.blueScarfMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: skinCfg.scarfHex, roughness: 0.52, metalness: 0.05 }),
+      new THREE.MeshStandardMaterial({
+        color: skinCfg.scarfHex,
+        emissive: 0x1d4ed8,
+        emissiveIntensity: 0.22,
+        roughness: 0.48,
+        metalness: 0.05,
+      }),
     );
     this.redScarfMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0xb91c1c,
+        emissiveIntensity: 0.35,
+        roughness: 0.48,
+        metalness: 0.0,
+      }),
     );
     this.hornMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.35, metalness: 0.18 }),
@@ -170,6 +195,25 @@ export class SheepAssetFactory {
       }),
     );
 
+    this.teamBlueRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.teamRedRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfb7185,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+
     const shadowTex = this.createRadialShadowTexture();
     this.shadowMat = this.trackMat(
       new THREE.MeshBasicMaterial({
@@ -208,29 +252,63 @@ export class SheepAssetFactory {
     return tex;
   }
 
-  getWeightSpriteMaterial(weight: number, team: Team, fury: boolean): THREE.SpriteMaterial {
-    const key = `${weight}-${team}-${fury ? 1 : 0}`;
+  getWeightSpriteMaterial(
+    weight: number,
+    team: Team,
+    fury: boolean,
+    frozen = false,
+  ): THREE.SpriteMaterial {
+    const key = `${weight}-${team}-${fury ? 1 : 0}-${frozen ? 1 : 0}`;
     const existing = this.weightMatCache.get(key);
     if (existing) return existing;
 
     const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
+    canvas.width = 144;
+    canvas.height = 68;
     const ctx = canvas.getContext('2d')!;
 
+    // High-contrast rounded strength pill badge
+    const x = 8;
+    const y = 10;
+    const w = 128;
+    const h = 48;
+    const r = 24;
     ctx.beginPath();
-    ctx.arc(32, 32, 26, 0, Math.PI * 2);
-    ctx.fillStyle = fury ? '#ca8a04' : team === 'P1' ? '#1d4ed8' : '#b91c1c';
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+
+    // Outer dark halo for readability over bright or dark turf
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.stroke();
+
+    ctx.fillStyle = frozen
+      ? '#0891b2'
+      : fury
+        ? '#d97706'
+        : team === 'P1'
+          ? '#1d4ed8'
+          : '#dc2626';
     ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#ffffff';
+
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = frozen ? '#a5f3fc' : fury ? '#fef08a' : '#ffffff';
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 32px "JetBrains Mono", monospace';
+    ctx.font = '800 28px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(weight), 32, 34);
+    const prefix = frozen ? 'ICE ' : fury ? '⚡' : 'WT ';
+    ctx.fillText(`${prefix}${weight}`, 72, 35);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -251,7 +329,7 @@ export class SheepAssetFactory {
     flipPerspective = false,
   ): SheepMeshRig {
     const root = new THREE.Group();
-    const scale = 1.28 * visualScale;
+    const scale = 1.62 * visualScale;
 
     // Grounded soft contact shadow
     const contactShadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
@@ -259,6 +337,16 @@ export class SheepAssetFactory {
     contactShadow.position.y = 0.015;
     contactShadow.scale.setScalar(scale * 1.05);
     root.add(contactShadow);
+
+    // High-contrast Team Ground Outline Ring so every animal pops off the grass
+    const teamRing = new THREE.Mesh(
+      this.teamRingGeo,
+      team === 'P1' ? this.teamBlueRingMat : this.teamRedRingMat,
+    );
+    teamRing.rotation.x = -Math.PI / 2;
+    teamRing.position.y = 0.028;
+    teamRing.scale.setScalar(scale * 0.95);
+    root.add(teamRing);
 
     const actorGroup = new THREE.Group();
     actorGroup.scale.setScalar(scale);
@@ -496,9 +584,11 @@ export class SheepAssetFactory {
     berryRing.visible = false;
     actorGroup.add(berryRing);
 
-    const weightSprite = new THREE.Sprite(this.getWeightSpriteMaterial(weight, team, false));
-    weightSprite.scale.set(0.84, 0.84, 1);
-    weightSprite.position.set(0.36 * scale, 1.5 * scale, 0);
+    const weightSprite = new THREE.Sprite(
+      this.getWeightSpriteMaterial(weight, team, false, false),
+    );
+    weightSprite.scale.set(1.42, 0.68, 1);
+    weightSprite.position.set(0, 1.56 * scale, 0);
     weightSprite.renderOrder = 10;
     root.add(weightSprite);
 
@@ -508,11 +598,14 @@ export class SheepAssetFactory {
       bodyGroup,
       headGroup,
       legs: legs as [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D],
+      contactShadow,
+      teamRing,
       iceCube,
       furyRing,
       berryRing,
       weightSprite,
       lastFuryState: false,
+      lastFrozenState: false,
       lastDisplayedWeight: weight,
       baseWeight: weight,
       fuseSpark,

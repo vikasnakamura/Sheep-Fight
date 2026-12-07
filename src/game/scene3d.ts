@@ -43,24 +43,142 @@ function createGrassLaneTexture(
   ctx.fillStyle = isEven ? theme.laneEvenHex : theme.laneOddHex;
   ctx.fillRect(0, 0, 128, 512);
 
-  const bands = 16;
+  // Stronger alternating lane shade so all 5 lanes are unmistakably distinct
+  ctx.fillStyle = isEven ? 'rgba(255,255,255,0.12)' : 'rgba(15,65,32,0.14)';
+  ctx.fillRect(0, 0, 128, 512);
+
+  // Crisp mowed turf horizontal stripes
+  const bands = 14;
   const bh = 512 / bands;
-  ctx.fillStyle = isEven ? 'rgba(255,255,255,0.07)' : 'rgba(20,83,45,0.05)';
+  ctx.fillStyle = isEven ? 'rgba(255,255,255,0.09)' : 'rgba(15,65,32,0.09)';
   for (let b = 0; b < bands; b += 2) {
     ctx.fillRect(0, b * bh, 128, bh);
   }
 
+  // Distinct worn dirt march path down the center of each lane
   ctx.fillStyle = theme.pathTint;
-  ctx.fillRect(42, 0, 44, 512);
+  ctx.fillRect(38, 0, 52, 512);
+  ctx.fillStyle = 'rgba(255,248,220,0.12)';
+  ctx.fillRect(46, 0, 36, 512);
 
-  for (let i = 0; i < 18; i++) {
-    ctx.fillStyle = i % 2 === 0 ? theme.flowerA : theme.flowerB;
-    const fx = 14 + ((i * 53) % 100);
-    const fy = 18 + ((i * 89) % 476);
+  // Subtle upward tactical chevrons showing lane direction
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let y = 76; y < 460; y += 92) {
     ctx.beginPath();
-    ctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+    ctx.moveTo(48, y + 12);
+    ctx.lineTo(64, y);
+    ctx.lineTo(80, y + 12);
+    ctx.stroke();
+  }
+
+  // Crisp outer edge highlights along lane borders
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.fillRect(0, 0, 3, 512);
+  ctx.fillRect(125, 0, 3, 512);
+
+  for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = i % 2 === 0 ? theme.flowerA : theme.flowerB;
+    const fx = i % 2 === 0 ? 12 + ((i * 19) % 20) : 96 + ((i * 23) % 20);
+    const fy = 22 + ((i * 83) % 468);
+    ctx.beginPath();
+    ctx.arc(fx, fy, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function createDropPadTexture(laneNumber: number, maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d')!;
+
+  // Soft glowing launch ring
+  ctx.beginPath();
+  ctx.arc(80, 88, 56, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.28)';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.stroke();
+
+  // Upward aim chevron above ring
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(56, 36);
+  ctx.lineTo(80, 14);
+  ctx.lineTo(104, 36);
+  ctx.stroke();
+
+  // Bold lane number inside drop pad
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 54px "Fredoka", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.strokeText(String(laneNumber), 80, 91);
+  ctx.fillText(String(laneNumber), 80, 91);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function createGoalZoneBannerTexture(
+  label: string,
+  sublabel: string,
+  bgHex: string,
+  borderHex: string,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 140;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 1024, 140);
+
+  // Diagonal caution/goal chevrons at left and right ends
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  for (let x = -40; x < 1060; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 26, 0);
+    ctx.lineTo(x - 10, 140);
+    ctx.lineTo(x - 36, 140);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 1014, 130);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 52px "Fredoka", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+  ctx.strokeText(label, 512, 54);
+  ctx.fillText(label, 512, 54);
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(sublabel, 512, 108);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -121,6 +239,13 @@ export class SheepArena3D {
 
   private lanePickMeshes: THREE.Mesh[] = [];
   private laneHighlightMeshes: THREE.Mesh[] = [];
+  private laneDropPads: THREE.Mesh[] = [];
+  private bottomGoalBanner: THREE.Mesh | null = null;
+  private topGoalBanner: THREE.Mesh | null = null;
+  private blueHomeBannerTex!: THREE.CanvasTexture;
+  private redEnemyBannerTex!: THREE.CanvasTexture;
+  private redHomeBannerTex!: THREE.CanvasTexture;
+  private blueEnemyBannerTex!: THREE.CanvasTexture;
   private bottomGateDoors: THREE.Mesh[] = [];
   private topGateDoors: THREE.Mesh[] = [];
   private topWallMat!: THREE.MeshStandardMaterial;
@@ -290,7 +415,11 @@ export class SheepArena3D {
       new THREE.MeshStandardMaterial({ map: oddTex, roughness: 0.9, metalness: 0 }),
     );
 
-    const pickGeo = this.trackGeo(new THREE.PlaneGeometry(LANE_WIDTH, FIELD_LENGTH));
+    const innerPickGeo = this.trackGeo(new THREE.PlaneGeometry(LANE_WIDTH, FIELD_LENGTH + 3.6));
+    const extraEdgeW = 1.15;
+    const outerPickGeo = this.trackGeo(
+      new THREE.PlaneGeometry(LANE_WIDTH + extraEdgeW, FIELD_LENGTH + 3.6),
+    );
     const pickMat = this.trackMat(new THREE.MeshBasicMaterial({ visible: false }));
     const hiGeo = this.trackGeo(new THREE.PlaneGeometry(LANE_WIDTH - 0.08, FIELD_LENGTH));
 
@@ -301,9 +430,16 @@ export class SheepArena3D {
       laneMesh.receiveShadow = true;
       this.scene.add(laneMesh);
 
-      const pick = new THREE.Mesh(pickGeo, pickMat);
+      // Generous touch hitbox: extends slightly past barn walls and widens outer lane edges
+      const isOuterLeft = i === 0;
+      const isOuterRight = i === LANE_COUNT - 1;
+      const pick = new THREE.Mesh(isOuterLeft || isOuterRight ? outerPickGeo : innerPickGeo, pickMat);
       pick.rotation.x = -Math.PI / 2;
-      pick.position.set(lx, 0.02, 0);
+      pick.position.set(
+        lx + (isOuterLeft ? -extraEdgeW * 0.5 : isOuterRight ? extraEdgeW * 0.5 : 0),
+        0.02,
+        0,
+      );
       pick.userData = { lane: i };
       this.scene.add(pick);
       this.lanePickMeshes.push(pick);
@@ -321,16 +457,117 @@ export class SheepArena3D {
       hi.position.set(lx, 0.025, 0);
       this.scene.add(hi);
       this.laneHighlightMeshes.push(hi);
+
+      // Clear numbered drop pad near player's launch zone so players know where to tap/aim
+      const padTex = createDropPadTexture(i + 1, maxAniso);
+      this.sharedTexs.push(padTex);
+      const padGeo = this.trackGeo(new THREE.PlaneGeometry(1.75, 1.75));
+      const padMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: padTex,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+        }),
+      );
+      const pad = new THREE.Mesh(padGeo, padMat);
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(lx, 0.032, FIELD_LENGTH * 0.5 - 3.3);
+      this.scene.add(pad);
+      this.laneDropPads.push(pad);
     }
 
-    const midGeo = this.trackGeo(new THREE.PlaneGeometry(FIELD_WIDTH, 0.14));
+    // Crisp vertical chalk lane dividers between all 5 lanes
+    const divGeo = this.trackGeo(new THREE.PlaneGeometry(0.11, FIELD_LENGTH));
+    const divMat = this.trackMat(
+      new THREE.MeshBasicMaterial({ color: 0xfefce8, transparent: true, opacity: 0.52 }),
+    );
+    for (let d = 1; d < LANE_COUNT; d++) {
+      const dx = (d - 2.5) * LANE_WIDTH;
+      const divider = new THREE.Mesh(divGeo, divMat);
+      divider.rotation.x = -Math.PI / 2;
+      divider.position.set(dx, 0.02, 0);
+      this.scene.add(divider);
+    }
+
+    // Midfield tug-of-war chalk line + center emblem ring
+    const midGeo = this.trackGeo(new THREE.PlaneGeometry(FIELD_WIDTH, 0.2));
     const lineMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 }),
     );
     const midLine = new THREE.Mesh(midGeo, lineMat);
     midLine.rotation.x = -Math.PI / 2;
-    midLine.position.set(0, 0.018, 0);
+    midLine.position.set(0, 0.022, 0);
     this.scene.add(midLine);
+
+    const centerRingGeo = this.trackGeo(new THREE.RingGeometry(1.45, 1.65, 32));
+    const centerRing = new THREE.Mesh(centerRingGeo, lineMat);
+    centerRing.rotation.x = -Math.PI / 2;
+    centerRing.position.set(0, 0.022, 0);
+    this.scene.add(centerRing);
+
+    // Labeled Animated Goal Zone Banners in front of both barns (flips cleanly for P2 Online!)
+    this.blueHomeBannerTex = createGoalZoneBannerTexture(
+      'YOUR BARN · TAP ANY LANE',
+      'DEFEND THIS LINE · PUSH UPFIELD TO SCORE',
+      'rgba(30, 64, 175, 0.88)',
+      '#93c5fd',
+      maxAniso,
+    );
+    this.redEnemyBannerTex = createGoalZoneBannerTexture(
+      'ENEMY BARN · PUSH SHEEP HERE',
+      'BREAK THROUGH TO DEAL BARN DAMAGE',
+      'rgba(153, 27, 27, 0.88)',
+      '#fca5a5',
+      maxAniso,
+    );
+    this.redHomeBannerTex = createGoalZoneBannerTexture(
+      'YOUR BARN · TAP ANY LANE',
+      'DEFEND THIS LINE · PUSH UPFIELD TO SCORE',
+      'rgba(153, 27, 27, 0.88)',
+      '#fca5a5',
+      maxAniso,
+    );
+    this.blueEnemyBannerTex = createGoalZoneBannerTexture(
+      'ENEMY BARN · PUSH SHEEP HERE',
+      'BREAK THROUGH TO DEAL BARN DAMAGE',
+      'rgba(30, 64, 175, 0.88)',
+      '#93c5fd',
+      maxAniso,
+    );
+    this.sharedTexs.push(
+      this.blueHomeBannerTex,
+      this.redEnemyBannerTex,
+      this.redHomeBannerTex,
+      this.blueEnemyBannerTex,
+    );
+
+    const goalBannerGeo = this.trackGeo(new THREE.PlaneGeometry(FIELD_WIDTH - 0.16, 1.55));
+    const bottomBannerMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.blueHomeBannerTex,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      }),
+    );
+    this.bottomGoalBanner = new THREE.Mesh(goalBannerGeo, bottomBannerMat);
+    this.bottomGoalBanner.rotation.x = -Math.PI / 2;
+    this.bottomGoalBanner.position.set(0, 0.036, FIELD_LENGTH * 0.5 - 1.05);
+    this.scene.add(this.bottomGoalBanner);
+
+    const topBannerMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.redEnemyBannerTex,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      }),
+    );
+    this.topGoalBanner = new THREE.Mesh(goalBannerGeo, topBannerMat);
+    this.topGoalBanner.rotation.x = -Math.PI / 2;
+    this.topGoalBanner.position.set(0, 0.036, -FIELD_LENGTH * 0.5 + 1.05);
+    this.scene.add(this.topGoalBanner);
 
     const woodMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: this.themeConfig.woodHex, roughness: 0.85, metalness: 0 }),
@@ -444,6 +681,17 @@ export class SheepArena3D {
     for (const door of this.bottomGateDoors) {
       const mat = door.material as THREE.MeshStandardMaterial;
       mat.map = topIsBlue ? this.redDoorTex : this.blueDoorTex;
+      mat.needsUpdate = true;
+    }
+
+    if (this.bottomGoalBanner) {
+      const mat = this.bottomGoalBanner.material as THREE.MeshBasicMaterial;
+      mat.map = topIsBlue ? this.redHomeBannerTex : this.blueHomeBannerTex;
+      mat.needsUpdate = true;
+    }
+    if (this.topGoalBanner) {
+      const mat = this.topGoalBanner.material as THREE.MeshBasicMaterial;
+      mat.map = topIsBlue ? this.blueEnemyBannerTex : this.redEnemyBannerTex;
       mat.needsUpdate = true;
     }
   }
@@ -883,22 +1131,52 @@ export class SheepArena3D {
       }
     }
 
+    const myTeamReady = flipPerspective
+      ? sim.p2.cooldown <= 0.01
+      : sim.p1.cooldown <= 0.01;
+    const padPulse = Math.sin(sim.elapsedSec * 4.5) * 0.5 + 0.5;
+
+    if (this.bottomGoalBanner) {
+      const mat = this.bottomGoalBanner.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.78 + padPulse * 0.18;
+    }
+    if (this.topGoalBanner) {
+      const mat = this.topGoalBanner.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.74 + (1 - padPulse) * 0.18;
+    }
+
     for (let i = 0; i < LANE_COUNT; i++) {
+      const pad = this.laneDropPads[i];
+      if (pad) {
+        const padMat = pad.material as THREE.MeshBasicMaterial;
+        const isHovered = hoveredLane === i && sim.winner === null;
+        const isGolden = goldenLane === i;
+        padMat.opacity = isHovered
+          ? 0.98
+          : isGolden
+            ? 0.9
+            : myTeamReady
+              ? 0.58 + padPulse * 0.24
+              : 0.28;
+        const padScale = isHovered ? 1.12 : myTeamReady ? 0.98 + padPulse * 0.06 : 0.9;
+        pad.scale.setScalar(padScale);
+      }
+
       const hiMat = this.laneHighlightMeshes[i].material as THREE.MeshBasicMaterial;
       const eff = sim.laneEffects[i];
       const turbo = sim.laneTurbo[i];
       if (eff && eff.flash > 0.02) {
         hiMat.color.setHex(eff.team === 'P1' ? 0x60a5fa : 0xf87171);
-        hiMat.opacity = eff.flash * 0.32;
+        hiMat.opacity = eff.flash * 0.36;
       } else if (goldenLane === i) {
         hiMat.color.setHex(0xfacc15);
-        hiMat.opacity = 0.2 + nowPulse * 0.14;
+        hiMat.opacity = 0.22 + nowPulse * 0.16;
       } else if (turbo && turbo.timer > 0) {
         hiMat.color.setHex(turbo.team === 'P1' ? 0x38bdf8 : 0xfbbf24);
-        hiMat.opacity = 0.14 + nowPulse * 0.12;
+        hiMat.opacity = 0.16 + nowPulse * 0.14;
       } else if (hoveredLane === i && sim.winner === null) {
         hiMat.color.setHex(0xffffff);
-        hiMat.opacity = 0.18;
+        hiMat.opacity = 0.24;
       } else {
         hiMat.opacity = 0;
       }
@@ -947,8 +1225,12 @@ export class SheepArena3D {
       }
 
       const faceUpfield = flipPerspective ? s.team === 'P2' : s.team === 'P1';
+      const scaled = 1.62 * s.visualScale;
       rig.actorGroup.rotation.y = faceUpfield ? Math.PI : 0;
-      rig.actorGroup.scale.setScalar(1.28 * s.visualScale);
+      rig.actorGroup.scale.setScalar(scaled);
+      rig.contactShadow.scale.setScalar(scaled * 1.05);
+      rig.teamRing.scale.setScalar(scaled * 0.95);
+      rig.weightSprite.position.y = 1.56 * scaled;
 
       const worldX = (s.lane - 2) * LANE_WIDTH;
       const worldZ = this.mapZ(s.y, flipPerspective);
@@ -998,13 +1280,19 @@ export class SheepArena3D {
       const gravityBonus = sim.activeEvent?.kind === 'heavy_gravity' && s.weight >= 3 ? 2 : 0;
       const displayWeight = s.weight + (isFury ? 1 : 0) + gravityBonus;
       const buffed = isFury || s.berryBuffed || gravityBonus > 0;
-      if (rig.lastFuryState !== buffed || rig.lastDisplayedWeight !== displayWeight) {
+      if (
+        rig.lastFuryState !== buffed ||
+        rig.lastFrozenState !== isFrozen ||
+        rig.lastDisplayedWeight !== displayWeight
+      ) {
         rig.lastFuryState = buffed;
+        rig.lastFrozenState = isFrozen;
         rig.lastDisplayedWeight = displayWeight;
         rig.weightSprite.material = this.sheepFactory.getWeightSpriteMaterial(
           displayWeight,
           s.team,
           buffed,
+          isFrozen,
         );
       }
     }

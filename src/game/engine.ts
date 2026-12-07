@@ -655,6 +655,7 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       pushAudio(sim, { type: 'shield' });
     }
 
+    sim.screenShake = Math.min(1, sim.screenShake + 0.45);
     sim.shockwaves.push({
       id: sim.nextId++,
       x: 0.5,
@@ -662,7 +663,7 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       radius: 0.04,
       maxRadius: 0.65,
       alpha: 0.85,
-      color: '#22d3ee',
+      color: '#38bdf8',
     });
     sim.spellEffects.push({
       id: sim.nextId++,
@@ -690,10 +691,10 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       id: sim.nextId++,
       x: 0.5,
       y: team === 'P1' ? 0.35 : 0.65,
-      text: 'FROZEN!',
-      color: '#0891b2',
-      life: 1.15,
-      maxLife: 1.15,
+      text: `FROZEN ×${frozenCount}!`,
+      color: '#0284c7',
+      life: 1.2,
+      maxLife: 1.2,
       scale: 1.25,
     });
   } else if (kind === 'bomb') {
@@ -814,6 +815,7 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       }
     }
 
+    sim.screenShake = Math.min(1, sim.screenShake + 0.55);
     sim.spellEffects.push({
       id: sim.nextId++,
       kind: 'vanish',
@@ -838,10 +840,10 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       id: sim.nextId++,
       x: 0.5,
       y: team === 'P1' ? 0.45 : 0.55,
-      text: `POOF! ×${sortedTargets.length}`,
-      color: '#9333ea',
-      life: 1.15,
-      maxLife: 1.15,
+      text: `VANISHED ×${sortedTargets.length}!`,
+      color: '#dc2626',
+      life: 1.2,
+      maxLife: 1.2,
       scale: 1.25,
     });
   } else if (kind === 'gust') {
@@ -863,6 +865,7 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
         });
       }
     }
+    sim.screenShake = Math.min(1, sim.screenShake + 0.48);
     sim.windFlash = { timer: 0.65, dir: pushDir };
     sim.spellEffects.push({
       id: sim.nextId++,
@@ -887,10 +890,10 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       id: sim.nextId++,
       x: 0.5,
       y: 0.5,
-      text: 'WIND GUST!',
-      color: '#0d9488',
-      life: 1.1,
-      maxLife: 1.1,
+      text: `GUST! ×${enemies.length}`,
+      color: '#0284c7',
+      life: 1.15,
+      maxLife: 1.15,
       scale: 1.25,
     });
   } else if (kind === 'fury') {
@@ -911,6 +914,7 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       }
     }
     caster.hp = Math.min(caster.maxHp, caster.hp + 10);
+    sim.screenShake = Math.min(1, sim.screenShake + 0.42);
     sim.shockwaves.push({
       id: sim.nextId++,
       x: 0.5,
@@ -918,7 +922,7 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       radius: 0.03,
       maxRadius: 0.45,
       alpha: 0.85,
-      color: '#eab308',
+      color: '#10b981',
     });
     sim.spellEffects.push({
       id: sim.nextId++,
@@ -943,11 +947,11 @@ export function castPower(sim: SimulationState, team: Team, kind: PowerKind): bo
       id: sim.nextId++,
       x: 0.5,
       y: team === 'P1' ? 0.78 : 0.22,
-      text: 'FURY! +10 HP',
-      color: '#ca8a04',
-      life: 1.15,
-      maxLife: 1.15,
-      scale: 1.2,
+      text: `FURY ×${allies.length}! +10 HP`,
+      color: '#059669',
+      life: 1.2,
+      maxLife: 1.2,
+      scale: 1.22,
     });
   }
 
