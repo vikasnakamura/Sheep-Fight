@@ -1,4 +1,5 @@
 import {
+  ArrowUpCircle,
   Calendar,
   Check,
   Coins,
@@ -9,6 +10,7 @@ import {
   Globe,
   Link2,
   Lock,
+  Repeat,
   ScrollText,
   Share2,
   ShoppingBag,
@@ -32,14 +34,18 @@ import {
   CAMPAIGN_STAGES,
   type CampaignStage,
   canClaimDailyReward,
+  DOCTRINE_ORDER,
+  DOCTRINES,
   FLOCK_SKINS,
+  FLOCK_UPGRADE_ORDER,
+  FLOCK_UPGRADES,
   getLeagueForTrophies,
   getLevelFromXp,
   getUnclaimedQuestCount,
   isCampaignStageUnlocked,
   type PlayerProfile,
 } from '../game/progression';
-import type { Difficulty, GameMode, PowerKind } from '../game/types';
+import type { Difficulty, DoctrineId, FlockUpgradeId, GameMode, PowerKind } from '../game/types';
 import { AdBanner } from './AdBanner';
 import { PastoralBackdrop } from './PastoralBackdrop';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -69,8 +75,11 @@ interface TitleScreenProps {
   onChangeJoinCode: (code: string) => void;
   onSelectMode: (mode: GameMode) => void;
   onSelectDifficulty: (difficulty: Difficulty) => void;
+  onSelectDoctrine: (doctrine: DoctrineId) => void;
+  onBuyUpgrade: (id: FlockUpgradeId) => void;
   onToggleMute: () => void;
   onStartGame: () => void;
+  onStartEndless: () => void;
   onStartCampaignStage: (stage: CampaignStage) => void;
   onWatchRewardedAd: () => void;
   onOpenShop: () => void;
@@ -122,8 +131,11 @@ export function TitleScreen({
   onChangeJoinCode,
   onSelectMode,
   onSelectDifficulty,
+  onSelectDoctrine,
+  onBuyUpgrade,
   onToggleMute,
   onStartGame,
+  onStartEndless,
   onStartCampaignStage,
   onWatchRewardedAd,
   onOpenShop,
@@ -137,10 +149,11 @@ export function TitleScreen({
   onLeaveWaitingRoom,
 }: TitleScreenProps) {
   const [imgError, setImgError] = useState(false);
-  const [guideTab, setGuideTab] = useState<'campaign' | 'powers' | 'flock'>('campaign');
+  const [guideTab, setGuideTab] = useState<'campaign' | 'lab' | 'powers' | 'flock'>('campaign');
   const [copiedType, setCopiedType] = useState<'code' | 'link' | 'share' | null>(null);
 
   const roster = Object.values(SHEEP_CATALOG);
+  const activeDoctrine = DOCTRINES[profile.equippedDoctrine];
   const levelInfo = getLevelFromXp(profile.xp);
   const league = getLeagueForTrophies(profile.trophies);
   const dailyReady = canClaimDailyReward(profile);
@@ -345,9 +358,9 @@ export function TitleScreen({
 
             {/* Mode-Specific Panel */}
             {mode === 'VS_AI' && (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div>
-                  <span className="block text-xs font-bold text-[#78350f] mb-2">
+                  <span className="block text-xs font-bold text-[#78350f] mb-1.5">
                     Quick Skirmish Skill
                   </span>
                   <div className="grid grid-cols-3 gap-1.5 p-1.5 bg-[#efe2c4] rounded-2xl border border-[#dec89c]">
@@ -356,7 +369,7 @@ export function TitleScreen({
                         key={level}
                         type="button"
                         onClick={() => onSelectDifficulty(level)}
-                        className={`min-h-[44px] px-2 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+                        className={`min-h-[42px] px-2 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
                           difficulty === level
                             ? 'bg-amber-400 text-slate-950 shadow-sm border-b-2 border-amber-600'
                             : 'text-[#6b4423] hover:text-slate-900'
@@ -372,6 +385,42 @@ export function TitleScreen({
                   </div>
                 </div>
 
+                {/* Playstyle Doctrine Selector */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-xs font-bold text-[#78350f]">
+                      Flock Doctrine
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#6b4423]">
+                      Mid-match Relic Drafts active
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-[#efe2c4] rounded-2xl border border-[#dec89c]">
+                    {DOCTRINE_ORDER.map((docId) => {
+                      const doc = DOCTRINES[docId];
+                      const selected = profile.equippedDoctrine === docId;
+                      return (
+                        <button
+                          key={docId}
+                          type="button"
+                          onClick={() => onSelectDoctrine(docId)}
+                          className={`min-h-[40px] px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer leading-tight ${
+                            selected
+                              ? `${doc.accentClass} shadow-sm border-b-2`
+                              : 'text-[#6b4423] hover:text-slate-900'
+                          }`}
+                        >
+                          {doc.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-1.5 px-1 text-[11px] font-semibold text-[#5c3d1e]">
+                    <span className="font-bold text-[#78350f]">{activeDoctrine.name}:</span>{' '}
+                    {activeDoctrine.bonusText}
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#f5ebd0] border border-[#dec89c] px-3.5 py-2.5">
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[#78350f]">
@@ -381,8 +430,8 @@ export function TitleScreen({
                     </div>
                     <div className="text-[11px] text-[#5c3d1e] truncate">
                       {soloManaBoostReady
-                        ? 'Applies to your next Solo or Campaign battle.'
-                        : 'Watch a short ad to begin with 6 Mana instead of 4.'}
+                        ? 'Applies to your next Solo, Campaign, or Endless battle.'
+                        : 'Watch a short ad to begin with +2 extra Mana.'}
                     </div>
                   </div>
                   <button
@@ -562,7 +611,7 @@ export function TitleScreen({
             )}
 
             {/* Footer Career Stats + Local Launch CTA */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-[#e8d7b2]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#e8d7b2]">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#5c3d1e] tabular-nums flex-wrap">
                 <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
                 <span>{profile.trophies} Trophies</span>
@@ -570,57 +619,96 @@ export function TitleScreen({
                 <span>{profile.wins} Wins</span>
                 <span aria-hidden="true">·</span>
                 <span>Streak {profile.bestStreak}</span>
+                {profile.bestEndlessWave > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-amber-700 font-bold">
+                      Best Wave {profile.bestEndlessWave}
+                    </span>
+                  </>
+                )}
               </div>
 
-              {mode !== 'ONLINE' && (
+              {mode === 'VS_AI' && (
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <button
+                    type="button"
+                    onClick={onStartEndless}
+                    className="min-h-[52px] px-4 py-2.5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 border-b-4 border-orange-800 active:border-b-2 active:translate-y-0.5 text-slate-950 font-display text-base font-bold tracking-wide shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Repeat className="w-4 h-4 shrink-0" />
+                    <span>Endless Waves</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onStartGame}
+                    className="min-h-[52px] px-7 py-2.5 rounded-2xl bg-gradient-to-b from-[#22c55e] to-[#16a34a] hover:from-[#4ade80] hover:to-[#16a34a] border-b-4 border-[#14532d] active:border-b-2 active:translate-y-0.5 text-white font-display text-lg font-bold tracking-wide shadow-lg shadow-emerald-950/25 transition-all whitespace-nowrap cursor-pointer"
+                  >
+                    Start Battle
+                  </button>
+                </div>
+              )}
+
+              {mode === 'LOCAL_2P' && (
                 <button
                   type="button"
                   onClick={onStartGame}
-                  className="min-h-[54px] px-9 py-3 rounded-2xl bg-gradient-to-b from-[#22c55e] to-[#16a34a] hover:from-[#4ade80] hover:to-[#16a34a] border-b-4 border-[#14532d] active:border-b-2 active:translate-y-0.5 text-white font-display text-xl font-bold tracking-wide shadow-lg shadow-emerald-950/25 transition-all whitespace-nowrap cursor-pointer"
+                  className="min-h-[52px] px-8 py-2.5 rounded-2xl bg-gradient-to-b from-[#22c55e] to-[#16a34a] hover:from-[#4ade80] hover:to-[#16a34a] border-b-4 border-[#14532d] active:border-b-2 active:translate-y-0.5 text-white font-display text-lg font-bold tracking-wide shadow-lg shadow-emerald-950/25 transition-all whitespace-nowrap cursor-pointer"
                 >
-                  Start Battle
+                  Start 2P Battle
                 </button>
               )}
             </div>
           </div>
         </div>
 
-        {/* Right Wooden Arcade Card: Boss Campaign, Magic Powers & Roster */}
+        {/* Right Wooden Arcade Card: Boss Campaign, Flock Lab, Magic Powers & Roster */}
         <div className="lg:col-span-5 bg-[#fffdf7] rounded-3xl shadow-2xl p-5 sm:p-6 flex flex-col justify-between border-4 border-[#854d0e]">
           <div>
-            <div className="grid grid-cols-3 gap-1 p-1.5 bg-[#efe2c4] rounded-2xl border border-[#dec89c] mb-4">
+            <div className="grid grid-cols-4 gap-1 p-1.5 bg-[#efe2c4] rounded-2xl border border-[#dec89c] mb-4">
               <button
                 type="button"
                 onClick={() => setGuideTab('campaign')}
-                className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[42px] px-1.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   guideTab === 'campaign'
                     ? 'bg-amber-500 text-slate-950 shadow-sm border-b-2 border-amber-700'
                     : 'text-[#6b4423] hover:text-slate-900'
                 }`}
               >
-                Bosses ({totalCampaignStars}/15★)
+                Bosses {totalCampaignStars}/15★
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuideTab('lab')}
+                className={`min-h-[42px] px-1.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  guideTab === 'lab'
+                    ? 'bg-rose-600 text-white shadow-sm border-b-2 border-rose-900'
+                    : 'text-[#6b4423] hover:text-slate-900'
+                }`}
+              >
+                Flock Lab
               </button>
               <button
                 type="button"
                 onClick={() => setGuideTab('powers')}
-                className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[42px] px-1.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   guideTab === 'powers'
                     ? 'bg-indigo-600 text-white shadow-sm border-b-2 border-indigo-800'
                     : 'text-[#6b4423] hover:text-slate-900'
                 }`}
               >
-                Powers (5)
+                Spells (5)
               </button>
               <button
                 type="button"
                 onClick={() => setGuideTab('flock')}
-                className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[42px] px-1.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   guideTab === 'flock'
                     ? 'bg-emerald-600 text-white shadow-sm border-b-2 border-emerald-800'
                     : 'text-[#6b4423] hover:text-slate-900'
                 }`}
               >
-                Flock (7)
+                Flock ({roster.length})
               </button>
             </div>
 
@@ -695,6 +783,74 @@ export function TitleScreen({
                   );
                 })}
               </div>
+            ) : guideTab === 'lab' ? (
+              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                <div className="text-[11px] font-semibold text-[#6b4423] px-1">
+                  Permanent Solo, Campaign &amp; Endless upgrades · Online 1v1 stays 100% Fair Play
+                </div>
+                {FLOCK_UPGRADE_ORDER.map((upgradeId) => {
+                  const cfg = FLOCK_UPGRADES[upgradeId];
+                  const level = profile.upgrades[upgradeId] ?? 0;
+                  const maxLevel = cfg.costs.length;
+                  const isMax = level >= maxLevel;
+                  const nextCost = isMax ? 0 : cfg.costs[level];
+                  const canAfford = !isMax && profile.coins >= nextCost;
+
+                  return (
+                    <div
+                      key={upgradeId}
+                      className="rounded-2xl p-3 border-2 bg-[#f8f1df] border-[#dec89c] flex items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-slate-900">{cfg.name}</span>
+                          <span className="font-mono text-[11px] font-bold text-rose-700 tabular-nums">
+                            Lv.{level + 1}/{maxLevel + 1}
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-emerald-800 mt-0.5">
+                          {cfg.perLevelLabel} per rank
+                        </div>
+                        <div className="flex items-center gap-1 mt-1.5">
+                          {[0, 1, 2, 3].map((pip) => (
+                            <span
+                              key={pip}
+                              className={`h-2 flex-1 rounded-full ${
+                                pip < level ? 'bg-rose-500' : 'bg-[#dfd1ae]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isMax || !canAfford}
+                        onClick={() => onBuyUpgrade(upgradeId)}
+                        className={`shrink-0 min-h-[40px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                          isMax
+                            ? 'bg-emerald-600 text-white cursor-default'
+                            : canAfford
+                              ? 'bg-amber-400 hover:bg-amber-300 border-b-3 border-amber-600 text-slate-950'
+                              : 'bg-[#dfd1ae] text-[#7a643e] cursor-not-allowed'
+                        }`}
+                      >
+                        {isMax ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Maxed</span>
+                          </>
+                        ) : (
+                          <>
+                            <ArrowUpCircle className="w-3.5 h-3.5" />
+                            <span>{nextCost}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             ) : guideTab === 'powers' ? (
               <div className="divide-y divide-[#efe2c4]">
                 {POWER_ORDER.map((kind) => {
@@ -716,15 +872,20 @@ export function TitleScreen({
                           </p>
                         </div>
                       </div>
-                      <span className="font-mono text-xs font-bold text-indigo-700 tabular-nums shrink-0 mt-1">
-                        {power.cost} Mana
-                      </span>
+                      <div className="text-right shrink-0 mt-0.5">
+                        <div className="font-mono text-xs font-bold text-indigo-700 tabular-nums">
+                          {power.cost} Mana
+                        </div>
+                        <div className="font-mono text-[10px] font-bold text-[#78350f] tabular-nums">
+                          {power.cooldownSec}s CD
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
               </div>
             ) : (
-              <div className="divide-y divide-[#efe2c4] max-h-[360px] overflow-y-auto pr-1">
+              <div className="divide-y divide-[#efe2c4] max-h-[380px] overflow-y-auto pr-1">
                 {roster.map((unit) => (
                   <div key={unit.kind} className="py-2 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -748,11 +909,11 @@ export function TitleScreen({
           </div>
 
           <div className="mt-4 pt-3.5 border-t border-[#e8d7b2] text-xs text-[#5c3d1e] space-y-1">
-            <div className="font-bold text-[#78350f]">Battle Tactics</div>
+            <div className="font-bold text-[#78350f]">Battle Tactics &amp; Combos</div>
             <p>
-              Tap lanes 1–5 to charge, swap your queue (Q) every 4s, and grab glowing{' '}
-              <strong className="text-slate-900">Meadow Crates</strong>. Final 20s triggers{' '}
-              <strong className="text-amber-700">1.4× Mana Final Rush</strong>!
+              Stack <strong className="text-slate-900">3+ sheep in one lane</strong> for Flock Charge (+1 WT), break{' '}
+              <strong className="text-slate-900">2 different lanes</strong> for Pincer Mana, and pick mid-match{' '}
+              <strong className="text-amber-700">Relic Upgrades</strong>! Spells recharge on cooldown.
             </p>
           </div>
         </div>

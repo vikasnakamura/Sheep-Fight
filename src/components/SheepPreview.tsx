@@ -10,19 +10,43 @@ export function SheepPreview({ kind, team, size = 44 }: SheepPreviewProps) {
   const isKing = kind === 'king';
   const isBomber = kind === 'bomber';
   const isKnight = kind === 'knight';
-  const woolFill = isKing ? '#fde047' : team === 'P1' ? '#ffffff' : '#4a3d38';
-  const woolShadow = isKing ? '#eab308' : team === 'P1' ? '#e2e8f0' : '#322925';
-  const woolStroke = isKing ? '#854d0e' : '#1e293b';
+  const isMedic = kind === 'medic';
+  const isGlacier = kind === 'glacier';
+  const woolFill = isKing
+    ? '#fde047'
+    : isMedic
+      ? '#a7f3d0'
+      : isGlacier
+        ? '#bae6fd'
+        : team === 'P1'
+          ? '#ffffff'
+          : '#4a3d38';
+  const woolShadow = isKing
+    ? '#eab308'
+    : isMedic
+      ? '#34d399'
+      : isGlacier
+        ? '#38bdf8'
+        : team === 'P1'
+          ? '#e2e8f0'
+          : '#322925';
+  const woolStroke = isKing
+    ? '#854d0e'
+    : isMedic
+      ? '#065f46'
+      : isGlacier
+        ? '#0369a1'
+        : '#1e293b';
   const faceFill = team === 'P1' ? '#fde68a' : '#786258';
   const earInner = team === 'P1' ? '#fda4af' : '#a88479';
   const scarfFill = team === 'P1' ? '#2563eb' : '#dc2626';
-  const hasHorns = kind === 'ram' || kind === 'giant' || kind === 'king';
+  const hasHorns = kind === 'ram' || kind === 'giant' || kind === 'king' || kind === 'glacier';
   const scaleFactor =
     kind === 'lamb'
       ? 0.8
-      : kind === 'standard' || kind === 'bomber'
+      : kind === 'standard' || kind === 'bomber' || kind === 'medic'
         ? 0.94
-        : kind === 'ram'
+        : kind === 'ram' || kind === 'glacier'
           ? 1.02
           : kind === 'knight'
             ? 1.05
@@ -84,14 +108,14 @@ export function SheepPreview({ kind, team, size = 44 }: SheepPreviewProps) {
           <>
             <path
               d="M23 21 C14 16, 13 28, 20 29 C22 26, 18 24, 23 24 Z"
-              fill={kind === 'giant' ? '#f59e0b' : '#fbbf24'}
-              stroke="#451a03"
+              fill={isGlacier ? '#38bdf8' : kind === 'giant' ? '#f59e0b' : '#fbbf24'}
+              stroke={isGlacier ? '#0c4a6e' : '#451a03'}
               strokeWidth="1.8"
             />
             <path
               d="M41 21 C50 16, 51 28, 44 29 C42 26, 46 24, 41 24 Z"
-              fill={kind === 'giant' ? '#f59e0b' : '#fbbf24'}
-              stroke="#451a03"
+              fill={isGlacier ? '#38bdf8' : kind === 'giant' ? '#f59e0b' : '#fbbf24'}
+              stroke={isGlacier ? '#0c4a6e' : '#451a03'}
               strokeWidth="1.8"
             />
           </>
@@ -100,7 +124,7 @@ export function SheepPreview({ kind, team, size = 44 }: SheepPreviewProps) {
         {/* Face */}
         <ellipse cx="32" cy="30" rx="11" ry="9.5" fill={faceFill} stroke={woolStroke} strokeWidth="2" />
 
-        {/* Shield Knight Steel Helmet */}
+        {/* Shield Knight Steel Helmet OR Clover Medic Nurse Cap */}
         {isKnight ? (
           <g>
             <path
@@ -112,6 +136,17 @@ export function SheepPreview({ kind, team, size = 44 }: SheepPreviewProps) {
             <rect x="29.5" y="10" width="5" height="8" rx="2" fill={scarfFill} stroke="#0f172a" strokeWidth="1.2" />
             <circle cx="16" cy="36" r="6" fill="#94a3b8" stroke="#334155" strokeWidth="1.6" />
             <circle cx="16" cy="36" r="2.5" fill={scarfFill} />
+          </g>
+        ) : isMedic ? (
+          <g>
+            <path
+              d="M21 25 C21 15, 43 15, 43 25 L41 24 L23 24 Z"
+              fill="#ffffff"
+              stroke="#065f46"
+              strokeWidth="1.8"
+            />
+            <rect x="30.2" y="16.2" width="3.6" height="8.6" rx="0.8" fill="#10b981" />
+            <rect x="27.7" y="18.7" width="8.6" height="3.6" rx="0.8" fill="#10b981" />
           </g>
         ) : (
           <>

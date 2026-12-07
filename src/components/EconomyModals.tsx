@@ -1,4 +1,5 @@
 import {
+  ArrowUpCircle,
   Calendar,
   Check,
   Coins,
@@ -19,6 +20,8 @@ import {
   DAILY_LOGIN_REWARDS,
   FLOCK_SKINS,
   type FlockSkinId,
+  FLOCK_UPGRADE_ORDER,
+  FLOCK_UPGRADES,
   getLeagueForTrophies,
   getLevelFromXp,
   LEAGUE_TIERS,
@@ -26,6 +29,7 @@ import {
   SHOP_FREE_CHEST_COINS,
   SHOP_FREE_CHEST_DAILY_LIMIT,
 } from '../game/progression';
+import type { FlockUpgradeId } from '../game/types';
 
 interface ShopModalProps {
   profile: PlayerProfile;
@@ -34,6 +38,7 @@ interface ShopModalProps {
   onEquipTheme: (id: ArenaThemeId) => void;
   onBuySkin: (id: FlockSkinId) => void;
   onEquipSkin: (id: FlockSkinId) => void;
+  onBuyUpgrade?: (id: FlockUpgradeId) => void;
   onWatchFreeCoinAd: () => void;
 }
 
@@ -44,9 +49,10 @@ export function ShopModal({
   onEquipTheme,
   onBuySkin,
   onEquipSkin,
+  onBuyUpgrade,
   onWatchFreeCoinAd,
 }: ShopModalProps) {
-  const [tab, setTab] = useState<'arenas' | 'skins'>('arenas');
+  const [tab, setTab] = useState<'arenas' | 'skins' | 'upgrades'>('arenas');
   const chestsRemaining = Math.max(0, SHOP_FREE_CHEST_DAILY_LIMIT - profile.freeChestClaimsToday);
 
   return (
@@ -65,7 +71,7 @@ export function ShopModal({
             <div>
               <h2 className="font-display text-xl font-bold leading-tight">Meadow Shop</h2>
               <div className="text-xs text-amber-200">
-                100% cosmetic 3D upgrades · Fair Play in Online 1v1
+                3D Cosmetics &amp; Solo Flock Lab · Fair Play in Online 1v1
               </div>
             </div>
           </div>
@@ -114,30 +120,42 @@ export function ShopModal({
           </div>
 
           {/* Shop Category Switcher */}
-          <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-[#efe2c4] rounded-2xl border border-[#dec89c]">
+          <div className="grid grid-cols-3 gap-1.5 p-1.5 bg-[#efe2c4] rounded-2xl border border-[#dec89c]">
             <button
               type="button"
               onClick={() => setTab('arenas')}
-              className={`min-h-[44px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] px-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                 tab === 'arenas'
                   ? 'bg-emerald-600 text-white border-b-2 border-emerald-800 shadow-sm'
                   : 'text-[#6b4423] hover:text-slate-900'
               }`}
             >
-              <Trees className="w-4 h-4" />
-              <span>3D Arenas ({profile.ownedThemes.length}/4)</span>
+              <Trees className="w-4 h-4 shrink-0" />
+              <span>Arenas ({profile.ownedThemes.length}/4)</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('skins')}
-              className={`min-h-[44px] px-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] px-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                 tab === 'skins'
                   ? 'bg-blue-600 text-white border-b-2 border-blue-900 shadow-sm'
                   : 'text-[#6b4423] hover:text-slate-900'
               }`}
             >
-              <Palette className="w-4 h-4" />
-              <span>Flock Skins ({profile.ownedSkins.length}/4)</span>
+              <Palette className="w-4 h-4 shrink-0" />
+              <span>Skins ({profile.ownedSkins.length}/4)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('upgrades')}
+              className={`min-h-[44px] px-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'upgrades'
+                  ? 'bg-rose-600 text-white border-b-2 border-rose-900 shadow-sm'
+                  : 'text-[#6b4423] hover:text-slate-900'
+              }`}
+            >
+              <ArrowUpCircle className="w-4 h-4 shrink-0" />
+              <span>Flock Lab</span>
             </button>
           </div>
 
@@ -208,7 +226,7 @@ export function ShopModal({
                 );
               })}
             </div>
-          ) : (
+          ) : tab === 'skins' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(Object.keys(FLOCK_SKINS) as FlockSkinId[]).map((id) => {
                 const item = FLOCK_SKINS[id];
@@ -275,6 +293,86 @@ export function ShopModal({
                   </div>
                 );
               })}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="rounded-xl bg-[#f5ebd0] border border-[#dec89c] px-3.5 py-2 text-xs font-semibold text-[#5c3d1e]">
+                Flock Lab boosts apply in <strong className="text-slate-900">Solo, Campaign &amp; Endless Waves</strong>. Online 1v1 stays symmetrical &amp; 100% Fair Play.
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {FLOCK_UPGRADE_ORDER.map((id) => {
+                  const cfg = FLOCK_UPGRADES[id];
+                  const level = profile.upgrades[id] ?? 0;
+                  const maxLevel = cfg.costs.length;
+                  const isMax = level >= maxLevel;
+                  const nextCost = isMax ? 0 : cfg.costs[level];
+                  const canAfford = !isMax && profile.coins >= nextCost;
+
+                  return (
+                    <div
+                      key={id}
+                      className={`rounded-2xl p-4 border-2 flex flex-col justify-between gap-3 ${
+                        isMax ? 'bg-emerald-50 border-emerald-500' : 'bg-[#f8f1df] border-[#dec89c]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-base font-bold text-slate-900">
+                            {cfg.name}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-rose-700 tabular-nums">
+                            Lv.{level + 1}/{maxLevel + 1}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-emerald-800 mt-0.5">
+                          {cfg.perLevelLabel} per rank
+                        </div>
+                        <p className="text-xs text-[#5c3d1e] mt-1 leading-snug">
+                          {cfg.description}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-2.5">
+                          {[0, 1, 2, 3].map((pip) => (
+                            <span
+                              key={pip}
+                              className={`h-2 flex-1 rounded-full ${
+                                pip < level ? 'bg-rose-500' : 'bg-[#dfd1ae]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#e5d5b0]">
+                        <span className="font-mono text-xs font-bold text-[#6b4423] tabular-nums">
+                          {isMax ? 'Max Rank' : `${nextCost} Coins`}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isMax || !canAfford || !onBuyUpgrade}
+                          onClick={() => onBuyUpgrade?.(id)}
+                          className={`min-h-[38px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                            isMax
+                              ? 'bg-emerald-600 text-white cursor-default'
+                              : 'bg-amber-400 hover:bg-amber-300 disabled:opacity-45 border-b-2 border-amber-600 text-slate-950'
+                          }`}
+                        >
+                          {isMax ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Maxed</span>
+                            </>
+                          ) : (
+                            <>
+                              <ArrowUpCircle className="w-3.5 h-3.5" />
+                              <span>Upgrade</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

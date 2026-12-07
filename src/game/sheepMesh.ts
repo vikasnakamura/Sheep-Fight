@@ -47,6 +47,11 @@ export class SheepAssetFactory {
   private whiteWoolMat: THREE.MeshStandardMaterial;
   private darkWoolMat: THREE.MeshStandardMaterial;
   private goldWoolMat: THREE.MeshStandardMaterial;
+  private medicWoolMat: THREE.MeshStandardMaterial;
+  private medicCrossMat: THREE.MeshStandardMaterial;
+  private glacierWoolMat: THREE.MeshStandardMaterial;
+  private glacierHornMat: THREE.MeshStandardMaterial;
+  private medicCrossBarGeo: THREE.BoxGeometry;
   private whiteFaceMat: THREE.MeshStandardMaterial;
   private darkFaceMat: THREE.MeshStandardMaterial;
   private pinkEarMat: THREE.MeshStandardMaterial;
@@ -89,6 +94,7 @@ export class SheepAssetFactory {
     this.furyRingGeo = this.trackGeo(new THREE.TorusGeometry(0.82, 0.06, 8, 24));
     this.teamRingGeo = this.trackGeo(new THREE.RingGeometry(0.68, 0.86, 24));
     this.shadowGeo = this.trackGeo(new THREE.CircleGeometry(0.75, 20));
+    this.medicCrossBarGeo = this.trackGeo(new THREE.BoxGeometry(0.24, 0.08, 0.08));
 
     const skinCfg = FLOCK_SKINS[this.playerSkin] ?? FLOCK_SKINS.classic;
     this.whiteWoolMat = this.trackMat(
@@ -109,6 +115,42 @@ export class SheepAssetFactory {
     );
     this.goldWoolMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38, metalness: 0.35 }),
+    );
+    this.medicWoolMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xa7f3d0,
+        emissive: 0x059669,
+        emissiveIntensity: 0.14,
+        roughness: 0.78,
+        metalness: 0.02,
+      }),
+    );
+    this.medicCrossMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.35,
+        roughness: 0.35,
+        metalness: 0.1,
+      }),
+    );
+    this.glacierWoolMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.22,
+        roughness: 0.42,
+        metalness: 0.18,
+      }),
+    );
+    this.glacierHornMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.35,
+        roughness: 0.2,
+        metalness: 0.35,
+      }),
     );
     this.whiteFaceMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: skinCfg.faceHex, roughness: 0.62, metalness: 0.0 }),
@@ -358,7 +400,17 @@ export class SheepAssetFactory {
     const isKing = kind === 'king';
     const isBomber = kind === 'bomber';
     const isKnight = kind === 'knight';
-    const woolMat = isKing ? this.goldWoolMat : team === 'P1' ? this.whiteWoolMat : this.darkWoolMat;
+    const isMedic = kind === 'medic';
+    const isGlacier = kind === 'glacier';
+    const woolMat = isKing
+      ? this.goldWoolMat
+      : isMedic
+        ? this.medicWoolMat
+        : isGlacier
+          ? this.glacierWoolMat
+          : team === 'P1'
+            ? this.whiteWoolMat
+            : this.darkWoolMat;
     const faceMat = team === 'P1' ? this.whiteFaceMat : this.darkFaceMat;
     const scarfMat = team === 'P1' ? this.blueScarfMat : this.redScarfMat;
 
@@ -487,6 +539,20 @@ export class SheepAssetFactory {
       crest.position.set(0, 0.44, -0.02);
       crest.castShadow = castShadow;
       headGroup.add(crest);
+    } else if (isMedic) {
+      const medicCap = new THREE.Mesh(this.helmGeo, this.eyeWhiteMat);
+      medicCap.position.set(0, 0.08, 0.02);
+      medicCap.castShadow = castShadow;
+      headGroup.add(medicCap);
+
+      const crossH = new THREE.Mesh(this.medicCrossBarGeo, this.medicCrossMat);
+      crossH.position.set(0, 0.36, 0.31);
+      headGroup.add(crossH);
+
+      const crossV = new THREE.Mesh(this.medicCrossBarGeo, this.medicCrossMat);
+      crossV.position.set(0, 0.36, 0.31);
+      crossV.rotation.z = Math.PI / 2;
+      headGroup.add(crossV);
     } else {
       const tuftPositions: [number, number, number, number][] = [
         [0, 0.26, 0.02, 0.22],
@@ -538,9 +604,14 @@ export class SheepAssetFactory {
       headGroup.add(glint);
     }
 
-    if (kind === 'ram' || kind === 'giant' || kind === 'king') {
-      const hornMaterial = kind === 'giant' ? this.giantHornMat : this.hornMat;
-      const hornScale = kind === 'giant' ? 1.28 : 0.96;
+    if (kind === 'ram' || kind === 'giant' || kind === 'king' || kind === 'glacier') {
+      const hornMaterial =
+        kind === 'glacier'
+          ? this.glacierHornMat
+          : kind === 'giant'
+            ? this.giantHornMat
+            : this.hornMat;
+      const hornScale = kind === 'giant' ? 1.28 : kind === 'glacier' ? 1.08 : 0.96;
       for (const side of [-1, 1]) {
         const horn = new THREE.Mesh(this.hornGeo, hornMaterial);
         horn.position.set(side * 0.26, 0.12, -0.02);

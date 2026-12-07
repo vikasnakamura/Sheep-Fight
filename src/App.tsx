@@ -43,6 +43,7 @@ import {
 } from './game/ads';
 import {
   castPower,
+  chooseRelic,
   createSimulation,
   FINAL_RUSH_THRESHOLD_SEC,
   FREEZE_DURATION_SEC,
@@ -63,15 +64,20 @@ import {
   applyMatchOutcome,
   ARENA_THEMES,
   type ArenaThemeId,
+  buyFlockUpgrade,
   type CampaignStage,
   claimDailyReward,
   claimFreeShopChest,
   claimQuestReward,
+  DOCTRINES,
+  equipDoctrine,
   FLOCK_SKINS,
   type FlockSkinId,
+  FLOCK_UPGRADES,
   loadProfile,
   type MatchRewardSummary,
   type PlayerProfile,
+  RELIC_CATALOG,
   saveProfile,
   SHOP_FREE_CHEST_COINS,
 } from './game/progression';
@@ -82,9 +88,12 @@ import type {
   ActiveMeadowEvent,
   CastBannerEvent,
   Difficulty,
+  DoctrineId,
+  FlockUpgradeId,
   GameMode,
   GameState,
   PowerKind,
+  RelicId,
   SheepKind,
   SimulationState,
   Team,
@@ -105,8 +114,8 @@ interface HudSnapshot {
   p2Mana: number;
   p1MaxMana: number;
   p2MaxMana: number;
-  p1Queue: [SheepKind, SheepKind];
-  p2Queue: [SheepKind, SheepKind];
+  p1Queue: [SheepKind, SheepKind, SheepKind];
+  p2Queue: [SheepKind, SheepKind, SheepKind];
   p1ReadyRatio: number;
   p2ReadyRatio: number;
   p1SwapLeft: number;
@@ -121,10 +130,19 @@ interface HudSnapshot {
   p2Powers: number;
   p1UsedPowers: PowerKind[];
   p2UsedPowers: PowerKind[];
+  p1PowerCooldowns: Partial<Record<PowerKind, number>>;
+  p2PowerCooldowns: Partial<Record<PowerKind, number>>;
+  p1Relics: RelicId[];
+  pendingDraft: RelicId[] | null;
+  endless: boolean;
+  waveNumber: number;
+  waveTitle: string;
   p1Stampede: number;
   p2Stampede: number;
   p1Streak: number;
   p2Streak: number;
+  p1GateFlash: number;
+  p2GateFlash: number;
   activeEvent: ActiveMeadowEvent | null;
   laneInfo: Array<{
     p1Weight: number;
@@ -206,8 +224,16 @@ function snapshotFromSim(sim: SimulationState): HudSnapshot {
     p2Mana: sim.p2.mana,
     p1MaxMana: sim.p1.maxMana,
     p2MaxMana: sim.p2.maxMana,
-    p1Queue: [...sim.p1.queue] as [SheepKind, SheepKind],
-    p2Queue: [...sim.p2.queue] as [SheepKind, SheepKind],
+    p1Queue: [
+      sim.p1.queue[0],
+      sim.p1.queue[1],
+      sim.p1.queue[2] ?? 'standard',
+    ] as [SheepKind, SheepKind, SheepKind],
+    p2Queue: [
+      sim.p2.queue[0],
+      sim.p2.queue[1],
+      sim.p2.queue[2] ?? 'standard',
+    ] as [SheepKind, SheepKind, SheepKind],
     p1ReadyRatio: Math.max(0, Math.min(1, 1 - sim.p1.cooldown / sim.p1.maxCooldown)),
     p2ReadyRatio: Math.max(0, Math.min(1, 1 - sim.p2.cooldown / sim.p2.maxCooldown)),
     p1SwapLeft: sim.p1.swapCooldown,
@@ -222,16 +248,25 @@ function snapshotFromSim(sim: SimulationState): HudSnapshot {
     p2Powers: sim.p2.powersUsed,
     p1UsedPowers: [...(sim.p1.usedPowers ?? [])],
     p2UsedPowers: [...(sim.p2.usedPowers ?? [])],
+    p1PowerCooldowns: { ...(sim.p1.powerCooldowns ?? {}) },
+    p2PowerCooldowns: { ...(sim.p2.powerCooldowns ?? {}) },
+    p1Relics: [...(sim.p1.relics ?? [])],
+    pendingDraft: sim.pendingDraft ? [...sim.pendingDraft] : null,
+    endless: Boolean(sim.endless),
+    waveNumber: sim.waveNumber ?? 1,
+    waveTitle: sim.waveTitle ?? '',
     p1Stampede: sim.p1.stampedeCharge ?? 0,
     p2Stampede: sim.p2.stampedeCharge ?? 0,
     p1Streak: sim.p1.streak ?? 0,
     p2Streak: sim.p2.streak ?? 0,
+    p1GateFlash: sim.p1.gateFlash ?? 0,
+    p2GateFlash: sim.p2.gateFlash ?? 0,
     activeEvent: sim.activeEvent ? { ...sim.activeEvent } : null,
     laneInfo,
     activeSheepCount: sim.sheep.length,
     timeRemaining: sim.timeRemaining,
     overtime: sim.overtime,
-    finalRush: !sim.overtime && sim.timeRemaining <= FINAL_RUSH_THRESHOLD_SEC,
+    finalRush: !sim.endless && !sim.overtime && sim.timeRemaining <= FINAL_RUSH_THRESHOLD_SEC,
     winner: sim.winner,
     castBanner: sim.castBanner ? { ...sim.castBanner } : null,
     p1FrozenLeft,
@@ -276,7 +311,7 @@ const POWER_STYLES: Record<
     roleLabel: 'Control',
     roleBadgeClass: 'bg-sky-500/25 text-sky-200 border-sky-400/50',
     shortTip: 'Freezes enemy sheep for 5s and cuts their push in half. Shield Knights resist it.',
-    active: 'bg-gradient-to-b from-sky-400 to-blue-600 hover:from-sky-300 border-blue-900 text-white',
+    active: 'bg-gradient-to-b from-sky-400 via-sky-500 to-blue-600 hover:from-sky-300 border-blue-950 text-white',
     bannerBorder: 'border-sky-400',
     glowColor: 'rgba(56, 189, 248, 0.58)',
   },
@@ -285,7 +320,7 @@ const POWER_STYLES: Record<
     roleLabel: 'Control',
     roleBadgeClass: 'bg-sky-500/25 text-sky-200 border-sky-400/50',
     shortTip: 'Sweeps wind across all 5 lanes, knocking every enemy sheep back toward their barn.',
-    active: 'bg-gradient-to-b from-sky-500 to-blue-700 hover:from-sky-400 border-blue-950 text-white',
+    active: 'bg-gradient-to-b from-cyan-400 via-sky-500 to-blue-700 hover:from-cyan-300 border-blue-950 text-white',
     bannerBorder: 'border-sky-300',
     glowColor: 'rgba(14, 165, 233, 0.55)',
   },
@@ -295,7 +330,7 @@ const POWER_STYLES: Record<
     roleLabel: 'Damage',
     roleBadgeClass: 'bg-rose-500/25 text-rose-200 border-rose-400/50',
     shortTip: 'Blasts the densest enemy sheep cluster, instantly clearing up to 5 nearby enemies.',
-    active: 'bg-gradient-to-b from-orange-500 to-red-600 hover:from-orange-400 border-red-900 text-white',
+    active: 'bg-gradient-to-b from-amber-400 via-orange-500 to-red-600 hover:from-amber-300 border-red-950 text-white',
     bannerBorder: 'border-orange-400',
     glowColor: 'rgba(249, 115, 22, 0.6)',
   },
@@ -304,7 +339,7 @@ const POWER_STYLES: Record<
     roleLabel: 'Removal',
     roleBadgeClass: 'bg-rose-500/25 text-rose-200 border-rose-400/50',
     shortTip: 'Instantly removes up to 4 of the heaviest enemy sheep currently on the meadow.',
-    active: 'bg-gradient-to-b from-rose-500 to-red-700 hover:from-rose-400 border-red-950 text-white',
+    active: 'bg-gradient-to-b from-rose-400 via-rose-600 to-red-800 hover:from-rose-300 border-red-950 text-white',
     bannerBorder: 'border-rose-400',
     glowColor: 'rgba(244, 63, 94, 0.58)',
   },
@@ -314,7 +349,7 @@ const POWER_STYLES: Record<
     roleLabel: 'Buff + Heal',
     roleBadgeClass: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
     shortTip: 'Boosts all your sheep (+1 Weight & speed) for 5s and restores +10 Barn HP.',
-    active: 'bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 border-emerald-900 text-white',
+    active: 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-green-700 hover:from-emerald-300 border-emerald-950 text-white',
     bannerBorder: 'border-emerald-400',
     glowColor: 'rgba(16, 185, 129, 0.58)',
   },
@@ -328,30 +363,43 @@ interface AbilityTooltipInfo {
   manaGap: number;
   description: string;
   used: boolean;
+  cooldownLeft: number;
+  cooldownSec: number;
 }
 
-interface SidePowerRailProps {
-  side: 'left' | 'right';
+interface BattleCommandDeckProps {
+  position: 'top' | 'bottom';
+  compact?: boolean;
+  flipHandedness?: boolean;
   label: string;
   accent: 'wood' | 'red';
   team: Team;
-  queue: [SheepKind, SheepKind];
+  queue: [SheepKind, SheepKind, SheepKind];
   readyRatio: number;
   swapLeft: number;
   mana: number;
   maxMana: number;
   usedPowers: PowerKind[];
+  powerCooldowns?: Partial<Record<PowerKind, number>>;
   freezeActiveLeft: number;
   furyActiveLeft: number;
   stampedeCharge: number;
+  spawnedCount: number;
   onSwap: () => void;
   onCast: (kind: PowerKind) => void;
   onStampede: () => void;
   onInspectAbility?: (info: AbilityTooltipInfo | null) => void;
 }
 
-function SidePowerRail({
-  side,
+function shortSheepName(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? parts[parts.length - 1] : name;
+}
+
+function BattleCommandDeck({
+  position,
+  compact = false,
+  flipHandedness = false,
   label,
   accent,
   team,
@@ -361,14 +409,16 @@ function SidePowerRail({
   mana,
   maxMana,
   usedPowers,
+  powerCooldowns,
   freezeActiveLeft,
   furyActiveLeft,
   stampedeCharge,
+  spawnedCount,
   onSwap,
   onCast,
   onStampede,
   onInspectAbility,
-}: SidePowerRailProps) {
+}: BattleCommandDeckProps) {
   const holdTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
@@ -483,52 +533,358 @@ function SidePowerRail({
   };
 
   const currentCfg = SHEEP_CATALOG[queue[0]];
+  const nextOneCfg = SHEEP_CATALOG[queue[1]];
+  const nextTwoCfg = SHEEP_CATALOG[queue[2] ?? 'standard'];
   const ready = readyRatio >= 0.999;
   const manaFloor = Math.floor(mana);
   const manaPct = Math.min(100, Math.max(0, Math.round((mana / maxMana) * 100)));
-  const railSurface =
+  const deckSurface =
     accent === 'red'
-      ? 'bg-gradient-to-b from-[#5c1212] to-[#3a0a0a] border-[#2a0606]'
-      : 'bg-gradient-to-b from-[#5c3314] to-[#3d1f0a] border-[#2a1205]';
-  const borderEdge = side === 'left' ? 'border-r-2' : 'border-l-2';
+      ? 'bg-gradient-to-b from-[#5e1414] via-[#470d0d] to-[#320808] border-[#260505]'
+      : 'bg-gradient-to-b from-[#663914] via-[#4d280b] to-[#361a06] border-[#261104]';
+  const borderEdge = position === 'top' ? 'border-b-2' : 'border-t-2';
+  const orderedPowers = flipHandedness ? [...POWER_ORDER].reverse() : POWER_ORDER;
+
+  const stampedePct = Math.min(
+    100,
+    Math.max(0, Math.round((stampedeCharge / STAMPEDE_MAX_CHARGE) * 100)),
+  );
+  const readyStampede = stampedeCharge >= STAMPEDE_MAX_CHARGE;
+  const nearReadyStampede = !readyStampede && stampedePct >= 70;
+
+  const ultTooltip: AbilityTooltipInfo = {
+    title: 'Stampede Ultimate',
+    roleLabel: 'Ultimate',
+    roleBadgeClass: 'bg-amber-400/25 text-amber-200 border-amber-300/60',
+    cost: null,
+    manaGap: 0,
+    description:
+      'Charges from clashes, crates & barn hits. At 100%, launches 3 Fury-boosted sheep across priority lanes!',
+    used: false,
+    cooldownLeft: 0,
+    cooldownSec: 0,
+  };
+
+  const stampedeButton = (
+    <button
+      key="stampede-ult"
+      type="button"
+      onPointerDown={(e) => handleAbilityPointerDown(e, ultTooltip)}
+      onPointerMove={handleAbilityPointerMove}
+      onPointerUp={(e) =>
+        handleAbilityPointerUp(e, ultTooltip, onStampede, readyStampede)
+      }
+      onPointerCancel={handleAbilityPointerCancel}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') {
+          clearAutoHide();
+          onInspectAbility?.(ultTooltip);
+        }
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') {
+          onInspectAbility?.(null);
+        }
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label={`Stampede Ultimate (${readyStampede ? 'Ready' : `${stampedePct}% charged`})`}
+      className={`relative overflow-hidden ${
+        compact ? 'h-[40px]' : 'h-[50px] sm:h-[54px]'
+      } rounded-xl border-b-4 px-1 flex flex-col items-center justify-center transition-all touch-none ${
+        readyStampede
+          ? 'bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 border-amber-900 text-slate-950 shadow-[0_0_16px_rgba(250,204,21,0.85)] ring-2 ring-yellow-200 animate-pulse active:translate-y-0.5 active:border-b-1 cursor-pointer'
+          : nearReadyStampede
+            ? 'bg-gradient-to-b from-[#442208] to-[#261103] border-[#180a01] text-amber-100 ring-2 ring-amber-400/80 shadow-[0_0_10px_rgba(245,158,11,0.4)] cursor-not-allowed'
+            : 'bg-gradient-to-b from-[#2b1506] to-[#1a0b03] border-[#110701] text-amber-200/85 ring-1 ring-amber-500/35 cursor-not-allowed'
+      }`}
+    >
+      {readyStampede && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent pointer-events-none"
+        />
+      )}
+      {!readyStampede && (
+        <span
+          aria-hidden="true"
+          className={`absolute bottom-0 left-0 right-0 pointer-events-none transition-all duration-150 ${
+            nearReadyStampede
+              ? 'bg-gradient-to-t from-amber-500/80 via-yellow-400/55 to-yellow-200/30'
+              : 'bg-gradient-to-t from-amber-500/55 to-yellow-400/20'
+          }`}
+          style={{ height: `${stampedePct}%` }}
+        />
+      )}
+      <div className="relative z-10 flex flex-col items-center justify-center leading-none gap-0.5">
+        <Crown
+          className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} shrink-0 ${
+            readyStampede
+              ? 'text-slate-950 drop-shadow-xs'
+              : nearReadyStampede
+                ? 'text-yellow-300'
+                : 'text-amber-400'
+          }`}
+        />
+        <span className="text-[9.5px] sm:text-[10px] font-display font-extrabold uppercase tracking-tight whitespace-nowrap">
+          {readyStampede ? 'RUSH!' : 'ULT'}
+        </span>
+        <span
+          className={`font-mono text-[8.5px] font-extrabold tabular-nums whitespace-nowrap px-1 rounded ${
+            readyStampede
+              ? 'bg-slate-950/20 text-slate-950'
+              : 'bg-black/35 text-amber-200'
+          }`}
+        >
+          {readyStampede ? '×3 GO' : `${stampedePct}%`}
+        </span>
+      </div>
+    </button>
+  );
+
+  const powerButtons = orderedPowers.map((kind) => {
+    const cfg = POWER_CATALOG[kind];
+    const style = POWER_STYLES[kind];
+    const cdLeft = Math.max(0, powerCooldowns?.[kind] ?? 0);
+    const used = cdLeft > 0.05 || (usedPowers.includes(kind) && !powerCooldowns);
+    const activeLeft =
+      kind === 'freeze'
+        ? freezeActiveLeft
+        : kind === 'fury'
+          ? furyActiveLeft
+          : 0;
+    const isRunning = activeLeft > 0.05;
+    const canCast = !used && !isRunning && mana >= cfg.cost;
+    const manaGap = Math.max(0, Math.ceil(cfg.cost - mana));
+    const chargePct = Math.min(100, Math.max(0, Math.round((mana / cfg.cost) * 100)));
+    const rechargePct =
+      cdLeft > 0.05
+        ? Math.min(100, Math.max(0, Math.round((1 - cdLeft / cfg.cooldownSec) * 100)))
+        : 0;
+    const activeDuration = kind === 'freeze' ? FREEZE_DURATION_SEC : FURY_DURATION_SEC;
+
+    const tooltipInfo: AbilityTooltipInfo = {
+      title: cfg.name,
+      roleLabel: style.roleLabel,
+      roleBadgeClass: style.roleBadgeClass,
+      cost: cfg.cost,
+      manaGap,
+      description: style.shortTip,
+      used,
+      cooldownLeft: cdLeft,
+      cooldownSec: cfg.cooldownSec,
+    };
+
+    return (
+      <button
+        key={kind}
+        type="button"
+        onPointerDown={(e) => handleAbilityPointerDown(e, tooltipInfo)}
+        onPointerMove={handleAbilityPointerMove}
+        onPointerUp={(e) =>
+          handleAbilityPointerUp(e, tooltipInfo, () => onCast(kind), canCast)
+        }
+        onPointerCancel={handleAbilityPointerCancel}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') {
+            clearAutoHide();
+            onInspectAbility?.(tooltipInfo);
+          }
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') {
+            onInspectAbility?.(null);
+          }
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label={`${cfg.name} (${style.roleLabel}, costs ${cfg.cost} mana, ${cfg.cooldownSec}s cooldown)`}
+        className={`relative overflow-hidden ${
+          compact ? 'h-[40px]' : 'h-[50px] sm:h-[54px]'
+        } rounded-xl border-b-4 px-1 flex flex-col items-center justify-center transition-all touch-none ${
+          isRunning
+            ? kind === 'freeze'
+              ? 'bg-sky-950 border-sky-400 text-sky-100 ring-2 ring-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.6)] cursor-default'
+              : 'bg-emerald-950 border-emerald-400 text-emerald-100 ring-2 ring-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.6)] cursor-default'
+            : used
+              ? 'bg-gradient-to-b from-[#25180d] to-[#170e07] border-[#0f0803] text-amber-200/80 ring-1 ring-amber-400/25 cursor-not-allowed'
+              : canCast
+                ? `${style.active} ring-1 ring-white/55 shadow-md active:translate-y-0.5 active:border-b-1 cursor-pointer`
+                : 'bg-gradient-to-b from-slate-800/95 to-slate-950 border-black text-slate-300/80 ring-1 ring-white/10 cursor-not-allowed'
+        }`}
+      >
+        {/* Top glossy sheen on castable arcade buttons */}
+        {canCast && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[44%] bg-gradient-to-b from-white/30 to-transparent pointer-events-none"
+          />
+        )}
+
+        {/* Rising mana charge liquid on mana-locked powers */}
+        {!used && !isRunning && !canCast && (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-sky-500/35 to-sky-400/15 pointer-events-none transition-all duration-100"
+            style={{ height: `${chargePct}%` }}
+          />
+        )}
+
+        {/* Rising recharge liquid while spell is on cooldown */}
+        {used && !isRunning && cdLeft > 0.05 && (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-amber-500/35 to-amber-300/15 pointer-events-none transition-all duration-100"
+            style={{ height: `${rechargePct}%` }}
+          />
+        )}
+
+        {/* Active spell countdown liquid */}
+        {isRunning && (
+          <span
+            aria-hidden="true"
+            className={`absolute bottom-0 left-0 right-0 pointer-events-none transition-all duration-75 ${
+              kind === 'freeze' ? 'bg-sky-400/35' : 'bg-emerald-400/35'
+            }`}
+            style={{
+              height: `${Math.min(100, Math.round((activeLeft / activeDuration) * 100))}%`,
+            }}
+          />
+        )}
+
+        {/* Corner Mana Cost / Gap Badge */}
+        {!used && !isRunning && (
+          <span
+            className={`absolute top-0.5 right-0.5 z-20 inline-flex items-center gap-0.5 rounded-md px-1 py-[1px] font-mono text-[8.5px] font-extrabold leading-none tabular-nums ${
+              canCast
+                ? 'bg-slate-950/60 text-white border border-white/25'
+                : 'bg-black/70 text-amber-300 border border-amber-400/40'
+            }`}
+          >
+            {canCast ? (
+              <>
+                <Droplet className="w-2 h-2 text-sky-300 fill-sky-300 shrink-0" />
+                {cfg.cost}
+              </>
+            ) : (
+              <>+{manaGap}</>
+            )}
+          </span>
+        )}
+
+        <div className="relative z-10 flex flex-col items-center justify-center gap-0.5 leading-none pt-1">
+          {isRunning ? (
+            <>
+              <PowerGlyph kind={kind} className="w-4 h-4 shrink-0" />
+              <span className="font-mono text-[10px] font-extrabold tabular-nums whitespace-nowrap">
+                {activeLeft.toFixed(1)}s
+              </span>
+            </>
+          ) : used ? (
+            <>
+              <PowerGlyph kind={kind} className="w-3.5 h-3.5 opacity-55 shrink-0" />
+              <span className="font-mono text-[10px] font-extrabold text-amber-300 tabular-nums whitespace-nowrap">
+                {cdLeft > 0.05 ? `${Math.ceil(cdLeft)}s` : 'CD'}
+              </span>
+            </>
+          ) : (
+            <>
+              <PowerGlyph
+                kind={kind}
+                className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} shrink-0 ${
+                  canCast ? 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]' : 'opacity-65'
+                }`}
+              />
+              <span
+                className={`text-[9.5px] sm:text-[10px] font-display font-bold tracking-tight whitespace-nowrap ${
+                  canCast ? 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.4)]' : 'opacity-70'
+                }`}
+              >
+                {cfg.name}
+              </span>
+            </>
+          )}
+        </div>
+      </button>
+    );
+  });
 
   return (
     <div
       aria-label={`${label} controls and powers`}
       onContextMenu={(e) => e.preventDefault()}
-      className={`w-[58px] sm:w-[66px] shrink-0 ${railSurface} ${borderEdge} flex flex-col p-1 gap-1 select-none touch-none`}
+      className={`w-full shrink-0 ${deckSurface} ${borderEdge} px-2 ${
+        compact ? 'py-1 gap-1' : 'py-1.5 gap-1.5'
+      } flex flex-col select-none touch-none shadow-[0_-4px_16px_rgba(0,0,0,0.35)]`}
     >
-      {/* Active Sheep Queue + Tap-to-Swap */}
-      <div className="shrink-0 rounded-xl bg-[#fff8e7] border border-[#c4a265] p-1 flex flex-col items-center gap-0.5 shadow-inner relative overflow-hidden">
+      {/* Row 1: Active Sheep + Next 2 Upcoming Sheep + Sapphire Mana Gauge */}
+      <div
+        className={`flex items-stretch gap-1.5 w-full ${
+          flipHandedness ? 'flex-row-reverse' : 'flex-row'
+        }`}
+      >
+        {/* Active Ready Sheep Card */}
         <div
-          className="relative w-full flex flex-col items-center leading-none"
+          key={`${queue[0]}-${spawnedCount}`}
           title={`${currentCfg.name} — Weight ${currentCfg.weight}, Damage ${currentCfg.damage}. Tap any lane on the field to send!`}
+          className={`flex-1 min-w-0 rounded-xl bg-gradient-to-b from-[#fffdf5] to-[#f4e4bc] border-2 px-2 ${
+            compact ? 'py-0.5' : 'py-1'
+          } flex items-center gap-2 shadow-inner relative overflow-hidden transition-shadow animate-hud-pop ${
+            ready
+              ? team === 'P1'
+                ? 'border-sky-400 ring-2 ring-sky-400/70 shadow-[0_0_12px_rgba(56,189,248,0.4)]'
+                : 'border-rose-400 ring-2 ring-rose-400/70 shadow-[0_0_12px_rgba(251,113,133,0.4)]'
+              : 'border-[#c4a265]'
+          }`}
         >
-          <SheepPreview kind={queue[0]} team={team} size={26} />
-          <span
-            className={`font-mono text-[8.5px] font-bold tabular-nums mt-0.5 whitespace-nowrap ${
-              team === 'P1' ? 'text-blue-700' : 'text-rose-700'
-            }`}
-          >
-            WT {currentCfg.weight}
-          </span>
+          <div className="relative shrink-0 flex items-center justify-center">
+            <SheepPreview kind={queue[0]} team={team} size={compact ? 28 : 40} />
+            <span
+              className={`absolute -top-1 -left-1 px-1 py-[1px] rounded text-[7.5px] font-mono font-extrabold uppercase leading-none shadow-xs ${
+                team === 'P1' ? 'bg-blue-600 text-white' : 'bg-rose-600 text-white'
+              }`}
+            >
+              NOW
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
+            <div className="flex items-center justify-between gap-1 leading-none">
+              <span className="font-display text-[12px] sm:text-[13px] font-extrabold text-[#2b1405] truncate">
+                {currentCfg.name}
+              </span>
+              <span
+                className={`shrink-0 font-mono text-[9.5px] font-extrabold tabular-nums px-1.5 py-[1px] rounded-md ${
+                  team === 'P1'
+                    ? 'bg-blue-100 text-blue-800 border border-blue-300'
+                    : 'bg-rose-100 text-rose-800 border border-rose-300'
+                }`}
+              >
+                WT {currentCfg.weight}
+              </span>
+            </div>
+            {!compact && (
+              <div className="flex items-center justify-between gap-1 text-[9px] font-bold text-[#7c4a16] leading-none">
+                <span>DMG {currentCfg.damage}</span>
+                <span className={ready ? 'text-emerald-700 font-extrabold' : 'text-amber-700'}>
+                  {ready ? 'TAP LANE' : 'READYING...'}
+                </span>
+              </div>
+            )}
+            <div className="h-1.5 w-full bg-[#dfd0a8] rounded-full overflow-hidden mt-0.5">
+              <div
+                className={`h-full transition-all duration-75 ${
+                  ready
+                    ? team === 'P1'
+                      ? 'bg-gradient-to-r from-sky-500 to-blue-600'
+                      : 'bg-gradient-to-r from-rose-500 to-red-600'
+                    : 'bg-gradient-to-r from-amber-400 to-amber-500'
+                }`}
+                style={{ width: `${Math.round(readyRatio * 100)}%` }}
+              />
+            </div>
+          </div>
         </div>
 
-        {/* Spawn readiness bar */}
-        <div className="h-1.5 w-full bg-[#e3d1a8] rounded-full overflow-hidden">
-          <div
-            className={`h-full transition-all duration-75 ${
-              ready
-                ? team === 'P1'
-                  ? 'bg-sky-500'
-                  : 'bg-rose-500'
-                : 'bg-amber-500/80'
-            }`}
-            style={{ width: `${Math.round(readyRatio * 100)}%` }}
-          />
-        </div>
-
-        {/* Next Sheep Swap button */}
+        {/* Next #1 Sheep (Tap to Swap / Q) */}
         <button
           type="button"
           disabled={swapLeft > 0.01}
@@ -538,256 +894,91 @@ function SidePowerRail({
             if (swapLeft <= 0.01) onSwap();
           }}
           onContextMenu={(e) => e.preventDefault()}
-          title="Tap to swap next sheep (or press Q)"
-          className={`w-full py-0.5 px-0.5 rounded-lg border flex items-center justify-center gap-0.5 transition-all touch-none ${
+          title={`Next #1: ${nextOneCfg.name} (WT ${nextOneCfg.weight}). Tap to swap with active sheep (or press Q)`}
+          className={`shrink-0 ${
+            compact ? 'w-[58px] px-1 py-0.5' : 'w-[68px] sm:w-[76px] px-1.5 py-0.5'
+          } rounded-xl border-b-2 flex flex-col items-center justify-between leading-none transition-all touch-none ${
             swapLeft <= 0.01
-              ? 'bg-[#efe0bc] hover:bg-[#e5d2a7] border-[#b89b62] active:scale-95 cursor-pointer'
-              : 'bg-[#e6d7b4]/80 border-[#d6be8a] opacity-75 cursor-not-allowed'
+              ? 'bg-gradient-to-b from-[#fff5dc] to-[#ebd49f] hover:from-[#fff9ea] border-[#a8823c] active:translate-y-0.5 shadow-sm cursor-pointer'
+              : 'bg-[#e7d6ae]/85 border-[#bfa065] opacity-75 cursor-not-allowed'
           }`}
         >
-          <SheepPreview kind={queue[1]} team={team} size={16} />
-          {swapLeft <= 0.01 ? (
-            <ArrowLeftRight className="w-2.5 h-2.5 text-[#78350f] shrink-0" />
-          ) : (
-            <span className="font-mono text-[8.5px] font-bold text-[#78350f] tabular-nums">
-              {Math.ceil(swapLeft)}s
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* Clear Mana Meter with Droplet Icon */}
-      <div
-        className="shrink-0 rounded-lg bg-slate-950/75 border border-sky-400/35 px-1 py-1"
-        title="Mana regenerates over time. Spend Mana to cast 1-use powers."
-      >
-        <div className="flex items-center justify-center gap-0.5 text-[10px] font-bold leading-none mb-1">
-          <Droplet className="w-3 h-3 text-sky-400 fill-sky-400 shrink-0" />
-          <span className="font-mono text-white tabular-nums">
-            {manaFloor}/{maxMana}
-          </span>
-        </div>
-        <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-100"
-            style={{ width: `${manaPct}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Semantic Role-Coded Powers (Hold for Tooltip, Tap to Cast) */}
-      <div className="flex-1 min-h-0 flex flex-col gap-1">
-        {POWER_ORDER.map((kind) => {
-          const cfg = POWER_CATALOG[kind];
-          const style = POWER_STYLES[kind];
-          const used = usedPowers.includes(kind);
-          const activeLeft =
-            kind === 'freeze'
-              ? freezeActiveLeft
-              : kind === 'fury'
-                ? furyActiveLeft
-                : 0;
-          const isRunning = used && activeLeft > 0.05;
-          const canCast = !used && mana >= cfg.cost;
-          const manaGap = Math.max(0, Math.ceil(cfg.cost - mana));
-          const chargePct = Math.min(100, Math.max(0, Math.round((mana / cfg.cost) * 100)));
-          const activeDuration = kind === 'freeze' ? FREEZE_DURATION_SEC : FURY_DURATION_SEC;
-
-          const tooltipInfo: AbilityTooltipInfo = {
-            title: cfg.name,
-            roleLabel: style.roleLabel,
-            roleBadgeClass: style.roleBadgeClass,
-            cost: cfg.cost,
-            manaGap,
-            description: style.shortTip,
-            used,
-          };
-
-          return (
-            <button
-              key={kind}
-              type="button"
-              onPointerDown={(e) => handleAbilityPointerDown(e, tooltipInfo)}
-              onPointerMove={handleAbilityPointerMove}
-              onPointerUp={(e) =>
-                handleAbilityPointerUp(e, tooltipInfo, () => onCast(kind), canCast)
-              }
-              onPointerCancel={handleAbilityPointerCancel}
-              onPointerEnter={(e) => {
-                if (e.pointerType === 'mouse') {
-                  clearAutoHide();
-                  onInspectAbility?.(tooltipInfo);
-                }
-              }}
-              onPointerLeave={(e) => {
-                if (e.pointerType === 'mouse') {
-                  onInspectAbility?.(null);
-                }
-              }}
-              onContextMenu={(e) => e.preventDefault()}
-              aria-label={`${cfg.name} (${style.roleLabel}, costs ${cfg.cost} mana)`}
-              className={`relative overflow-hidden flex-1 min-h-[38px] rounded-xl border-b-3 px-0.5 py-0.5 flex flex-col items-center justify-center gap-0.5 transition-all touch-none ${
-                isRunning
-                  ? kind === 'freeze'
-                    ? 'bg-sky-950 border-sky-400 text-sky-100 ring-2 ring-sky-300 cursor-default'
-                    : 'bg-emerald-950 border-emerald-400 text-emerald-100 ring-2 ring-emerald-300 cursor-default'
-                  : used
-                    ? 'bg-black/45 border-black/60 text-white/30 opacity-45 cursor-not-allowed'
-                    : canCast
-                      ? `${style.active} ring-1 ring-white/55 active:translate-y-0.5 active:border-b-1 shadow-md cursor-pointer`
-                      : 'bg-slate-900/85 border-slate-950 text-slate-400 opacity-60 cursor-not-allowed'
-              }`}
-            >
-              {/* Subtle vertical fill showing mana progress toward locked cost */}
-              {!used && !canCast && (
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-0 left-0 right-0 bg-sky-500/20 pointer-events-none transition-all duration-100"
-                  style={{ height: `${chargePct}%` }}
-                />
-              )}
-
-              {isRunning && (
-                <span
-                  aria-hidden="true"
-                  className={`absolute bottom-0 left-0 right-0 pointer-events-none transition-all duration-75 ${
-                    kind === 'freeze' ? 'bg-sky-400/35' : 'bg-emerald-400/35'
-                  }`}
-                  style={{
-                    height: `${Math.min(100, Math.round((activeLeft / activeDuration) * 100))}%`,
-                  }}
-                />
-              )}
-
-              <div className="relative z-10 flex flex-col items-center justify-center gap-0.5 leading-none">
-                {isRunning ? (
-                  <>
-                    <PowerGlyph kind={kind} className="w-3.5 h-3.5 shrink-0" />
-                    <span className="text-[9px] font-bold whitespace-nowrap">{cfg.name}</span>
-                    <span className="font-mono text-[9.5px] font-bold tabular-nums whitespace-nowrap">
-                      {activeLeft.toFixed(1)}s
-                    </span>
-                  </>
-                ) : used ? (
-                  <>
-                    <Check className="w-3 h-3 text-emerald-400/75 shrink-0" />
-                    <span className="text-[8.5px] font-bold line-through whitespace-nowrap">
-                      {cfg.name}
-                    </span>
-                    <span className="text-[7.5px] font-mono font-bold uppercase text-emerald-300/65 whitespace-nowrap">
-                      Used
-                    </span>
-                  </>
-                ) : canCast ? (
-                  <>
-                    <PowerGlyph kind={kind} className="w-3.5 h-3.5 shrink-0 drop-shadow-xs" />
-                    <span className="text-[9.5px] font-bold whitespace-nowrap">{cfg.name}</span>
-                    <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-bold tabular-nums bg-black/25 px-1 py-0.5 rounded-md">
-                      <Droplet className="w-2.5 h-2.5 text-sky-200 fill-sky-200 shrink-0" />
-                      {cfg.cost}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <PowerGlyph kind={kind} className="w-3 h-3 shrink-0 opacity-65" />
-                    <span className="text-[9px] font-bold whitespace-nowrap opacity-75">
-                      {cfg.name}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 font-mono text-[8.5px] font-bold tabular-nums text-amber-300/95 bg-black/50 px-1 py-0.5 rounded-md whitespace-nowrap">
-                      +{manaGap}
-                      <Droplet className="w-2 h-2 text-sky-400 fill-sky-400 shrink-0" />
-                    </span>
-                  </>
-                )}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Standout Stampede Ultimate Meter & Glowing Launch Button */}
-      {(() => {
-        const pct = Math.min(100, Math.max(0, Math.round((stampedeCharge / STAMPEDE_MAX_CHARGE) * 100)));
-        const readyStampede = stampedeCharge >= STAMPEDE_MAX_CHARGE;
-        const nearReady = !readyStampede && pct >= 70;
-
-        const ultTooltip: AbilityTooltipInfo = {
-          title: 'Stampede Ultimate',
-          roleLabel: 'Ultimate',
-          roleBadgeClass: 'bg-amber-400/25 text-amber-200 border-amber-300/60',
-          cost: null,
-          manaGap: 0,
-          description:
-            'Charges from clashes, crates & barn hits. At 100%, launches 3 Fury-boosted sheep across priority lanes!',
-          used: false,
-        };
-
-        return (
-          <button
-            type="button"
-            onPointerDown={(e) => handleAbilityPointerDown(e, ultTooltip)}
-            onPointerMove={handleAbilityPointerMove}
-            onPointerUp={(e) =>
-              handleAbilityPointerUp(e, ultTooltip, onStampede, readyStampede)
-            }
-            onPointerCancel={handleAbilityPointerCancel}
-            onPointerEnter={(e) => {
-              if (e.pointerType === 'mouse') {
-                clearAutoHide();
-                onInspectAbility?.(ultTooltip);
-              }
-            }}
-            onPointerLeave={(e) => {
-              if (e.pointerType === 'mouse') {
-                onInspectAbility?.(null);
-              }
-            }}
-            onContextMenu={(e) => e.preventDefault()}
-            aria-label={`Stampede Ultimate (${readyStampede ? 'Ready' : `${pct}% charged`})`}
-            className={`relative overflow-hidden shrink-0 min-h-[58px] rounded-xl border-b-4 px-0.5 py-1 flex flex-col items-center justify-center gap-0.5 transition-all touch-none ${
-              readyStampede
-                ? 'bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 border-amber-800 text-slate-950 shadow-[0_0_18px_rgba(250,204,21,0.85)] ring-2 ring-yellow-200 animate-pulse active:translate-y-0.5 cursor-pointer'
-                : nearReady
-                  ? 'bg-[#331a05] border-amber-700 text-amber-100 ring-2 ring-amber-400/75 shadow-[0_0_12px_rgba(245,158,11,0.45)] cursor-not-allowed'
-                  : 'bg-[#221005] border-[#140802] text-amber-200/80 ring-1 ring-amber-500/35 cursor-not-allowed'
-            }`}
-          >
-            {!readyStampede && (
-              <span
-                aria-hidden="true"
-                className={`absolute bottom-0 left-0 right-0 pointer-events-none transition-all duration-150 ${
-                  nearReady
-                    ? 'bg-gradient-to-t from-amber-500/75 via-yellow-400/55 to-yellow-200/35'
-                    : 'bg-gradient-to-t from-amber-500/50 to-yellow-400/25'
-                }`}
-                style={{ height: `${pct}%` }}
-              />
+          <div className="w-full flex items-center justify-between text-[7.5px] font-mono font-extrabold uppercase text-[#78350f]">
+            <span>NEXT 1</span>
+            {swapLeft <= 0.01 ? (
+              <ArrowLeftRight className="w-2.5 h-2.5 text-amber-800 shrink-0" />
+            ) : (
+              <span className="tabular-nums text-amber-900">{Math.ceil(swapLeft)}s</span>
             )}
-            <div className="relative z-10 flex flex-col items-center justify-center leading-none gap-0.5">
-              <span
-                className={`text-[7px] font-mono font-extrabold uppercase tracking-wider px-1 rounded ${
-                  readyStampede
-                    ? 'bg-slate-950/20 text-slate-950'
-                    : 'bg-amber-500/20 text-amber-300'
-                }`}
-              >
-                ULT
-              </span>
-              <Crown
-                className={`w-4 h-4 shrink-0 ${
-                  readyStampede ? 'text-slate-950' : nearReady ? 'text-yellow-300' : 'text-amber-400'
-                }`}
-              />
-              <span className="text-[8.5px] font-display font-bold uppercase tracking-tight whitespace-nowrap">
-                {readyStampede ? 'RUSH ×3' : 'Stampede'}
-              </span>
-              <span className="font-mono text-[9.5px] font-extrabold tabular-nums whitespace-nowrap">
-                {readyStampede ? 'TAP!' : `${pct}%`}
-              </span>
-            </div>
-          </button>
-        );
-      })()}
+          </div>
+          <SheepPreview kind={queue[1]} team={team} size={compact ? 22 : 30} />
+          <div className="w-full flex items-center justify-between gap-0.5 text-[8.5px] font-bold text-[#3f1d08] leading-none">
+            <span className="truncate">{shortSheepName(nextOneCfg.name)}</span>
+            <span className="font-mono font-extrabold text-[#78350f] shrink-0">
+              W{nextOneCfg.weight}
+            </span>
+          </div>
+        </button>
+
+        {/* Next #2 Upcoming Sheep */}
+        <div
+          title={`Next #2: ${nextTwoCfg.name} (WT ${nextTwoCfg.weight})`}
+          className={`shrink-0 ${
+            compact ? 'w-[54px] px-1 py-0.5' : 'w-[64px] sm:w-[72px] px-1.5 py-0.5'
+          } rounded-xl border border-[#b89756] bg-gradient-to-b from-[#f8ebd0] to-[#e6d1a4] flex flex-col items-center justify-between leading-none`}
+        >
+          <span className="text-[7.5px] font-mono font-extrabold uppercase text-[#78350f]/85">
+            NEXT 2
+          </span>
+          <SheepPreview kind={queue[2] ?? 'standard'} team={team} size={compact ? 20 : 28} />
+          <div className="w-full flex items-center justify-between gap-0.5 text-[8.5px] font-bold text-[#4a250c] leading-none">
+            <span className="truncate">{shortSheepName(nextTwoCfg.name)}</span>
+            <span className="font-mono font-extrabold text-[#78350f] shrink-0">
+              W{nextTwoCfg.weight}
+            </span>
+          </div>
+        </div>
+
+        {/* Sapphire Mana Meter */}
+        <div
+          className={`shrink-0 ${
+            compact ? 'w-[52px]' : 'w-[62px] sm:w-[70px]'
+          } rounded-xl bg-gradient-to-b from-slate-900 to-slate-950 border border-sky-400/45 px-1.5 py-1 flex flex-col items-center justify-between shadow-inner`}
+          title="Mana regenerates over time. Spend Mana to cast recharging spells."
+        >
+          <span className="text-[7.5px] font-mono font-extrabold uppercase tracking-wider text-sky-300/90 leading-none">
+            MANA
+          </span>
+          <div className="flex items-center justify-center gap-0.5 text-[12px] sm:text-[13px] font-extrabold leading-none">
+            <Droplet className="w-3.5 h-3.5 text-sky-400 fill-sky-400 shrink-0" />
+            <span className="font-mono text-white tabular-nums">
+              {manaFloor}
+              <span className="text-[9.5px] text-sky-300/80">/{maxMana}</span>
+            </span>
+          </div>
+          <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-sky-400 via-blue-400 to-indigo-400 transition-all duration-100"
+              style={{ width: `${manaPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: 5 Tactile Arcade Power Buttons + Standout Golden Stampede Ultimate */}
+      <div className="grid grid-cols-6 gap-1 sm:gap-1.5 w-full">
+        {flipHandedness ? (
+          <>
+            {stampedeButton}
+            {powerButtons}
+          </>
+        ) : (
+          <>
+            {powerButtons}
+            {stampedeButton}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -813,12 +1004,17 @@ export default function App() {
   const [showObjectiveBanner, setShowObjectiveBanner] = useState(false);
   const objectiveTimerRef = useRef<number | null>(null);
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
+  const profileRef = useRef<PlayerProfile>(profile);
+  profileRef.current = profile;
   const [webglFallback, setWebglFallback] = useState(false);
 
-  // Campaign, Economy Modals & Post-Match Reward State
+  // Campaign, Endless, Economy Modals & Post-Match Reward State
   const [activeCampaignStage, setActiveCampaignStage] = useState<CampaignStage | null>(null);
   const activeCampaignRef = useRef<CampaignStage | null>(null);
   activeCampaignRef.current = activeCampaignStage;
+  const [endlessMode, setEndlessMode] = useState(false);
+  const endlessModeRef = useRef(false);
+  endlessModeRef.current = endlessMode;
   const [lastMatchReward, setLastMatchReward] = useState<MatchRewardSummary | null>(null);
   const [showShopModal, setShowShopModal] = useState(false);
   const [showDailyModal, setShowDailyModal] = useState(false);
@@ -932,7 +1128,8 @@ export default function App() {
           mySpells: myRt.powersUsed,
           myPickups: myRt.pickupsClaimed,
           myDamage: myRt.gateDamageDealt,
-          campaignStage: currentMode === 'VS_AI' ? activeCampaignRef.current : null,
+          campaignStage: currentMode === 'VS_AI' && !sim.endless ? activeCampaignRef.current : null,
+          endlessWavesCleared: sim.endless ? Math.max(0, sim.waveNumber - 1) : 0,
         });
         setLastMatchReward(reward);
         return nextProfile;
@@ -1129,12 +1326,22 @@ export default function App() {
       nextMode: GameMode = mode,
       nextDiff: Difficulty = difficulty,
       campaignStage: CampaignStage | null = null,
+      isEndless = false,
     ) => {
       if (nextMode === 'ONLINE') return;
       gameAudio.playClick();
-      const effectiveDiff = campaignStage ? campaignStage.difficulty : nextDiff;
-      const fresh = createSimulation(nextMode, effectiveDiff);
-      if (campaignStage) {
+      const effectiveDiff = isEndless
+        ? 'NORMAL'
+        : campaignStage
+          ? campaignStage.difficulty
+          : nextDiff;
+      const activeProf = profileRef.current;
+      const fresh = createSimulation(nextMode, effectiveDiff, {
+        endless: isEndless && nextMode === 'VS_AI',
+        doctrine: nextMode === 'VS_AI' ? activeProf.equippedDoctrine : 'balanced',
+        upgrades: nextMode === 'VS_AI' ? activeProf.upgrades : undefined,
+      });
+      if (campaignStage && !isEndless) {
         fresh.p2.hp = campaignStage.enemyHp;
         fresh.p2.maxHp = campaignStage.enemyHp;
         fresh.p2.mana = campaignStage.enemyStartMana;
@@ -1143,7 +1350,8 @@ export default function App() {
         fresh.p1.mana = Math.min(fresh.p1.maxMana, fresh.p1.mana + 2);
         setSoloManaBoostReady(false);
       }
-      setActiveCampaignStage(campaignStage);
+      setEndlessMode(isEndless && nextMode === 'VS_AI');
+      setActiveCampaignStage(isEndless ? null : campaignStage);
       setLastMatchReward(null);
       simRef.current = fresh;
       bufferedDeployRef.current = null;
@@ -1176,13 +1384,55 @@ export default function App() {
     (stage: CampaignStage) => {
       setMode('VS_AI');
       setDifficulty(stage.difficulty);
-      startNewMatch('VS_AI', stage.difficulty, stage);
+      startNewMatch('VS_AI', stage.difficulty, stage, false);
     },
     [startNewMatch],
   );
 
+  const handleStartEndless = useCallback(() => {
+    setMode('VS_AI');
+    setDifficulty('NORMAL');
+    startNewMatch('VS_AI', 'NORMAL', null, true);
+  }, [startNewMatch]);
+
+  const handleSelectDoctrine = useCallback(
+    (doctrine: DoctrineId) => {
+      gameAudio.playClick();
+      setProfile((prev) => equipDoctrine(prev, doctrine));
+      showToast(`Doctrine equipped: ${DOCTRINES[doctrine].name}`);
+    },
+    [showToast],
+  );
+
+  const handleBuyUpgrade = useCallback(
+    (id: FlockUpgradeId) => {
+      setProfile((prev) => {
+        const { profile: next, upgraded, newLevel } = buyFlockUpgrade(prev, id);
+        if (upgraded) {
+          gameAudio.playUnlock();
+          showToast(`${FLOCK_UPGRADES[id].name} upgraded to Lv.${newLevel}!`);
+        }
+        return next;
+      });
+    },
+    [showToast],
+  );
+
+  const handlePickRelic = useCallback(
+    (relicId: RelicId) => {
+      const sim = simRef.current;
+      if (!chooseRelic(sim, relicId)) return;
+      gameAudio.playUnlock();
+      drainAudioCues(sim, 'P1');
+      setHud(snapshotFromSim(sim));
+      showToast(`Relic Equipped: ${RELIC_CATALOG[relicId].name}!`);
+    },
+    [drainAudioCues, showToast],
+  );
+
   const handlePlayAgainWithAd = useCallback(() => {
-    const replay = () => startNewMatch(mode, difficulty, activeCampaignRef.current);
+    const replay = () =>
+      startNewMatch(mode, difficulty, activeCampaignRef.current, endlessModeRef.current);
     if (shouldShowPostMatchInterstitial()) {
       pendingPostAdActionRef.current = replay;
       triggerNativeOrFallbackInterstitial({
@@ -1467,6 +1717,15 @@ export default function App() {
       if (gameState !== 'PLAYING') return;
 
       const lower = e.key.toLowerCase();
+      if (simRef.current.pendingDraft && simRef.current.pendingDraft.length > 0) {
+        const draftIdx = ['1', '2', '3'].indexOf(lower);
+        if (draftIdx !== -1 && simRef.current.pendingDraft[draftIdx]) {
+          e.preventDefault();
+          handlePickRelic(simRef.current.pendingDraft[draftIdx]);
+        }
+        return;
+      }
+
       const myTeam: Team = mode === 'ONLINE' ? onlineTeamRef.current : 'P1';
 
       if (lower === 'q' && mode !== 'LOCAL_2P') {
@@ -1508,7 +1767,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gameState, handleDeploy, handleCastPower, handleSwapQueue, handleTriggerStampede, mode]);
+  }, [gameState, handleDeploy, handleCastPower, handlePickRelic, handleSwapQueue, handleTriggerStampede, mode]);
 
   // Mount Three.js 3D Arena (with equipped 3D Biome & Flock Skin + automatic 2D Canvas fallback)
   const inArena = gameState !== 'TITLE_MENU';
@@ -1572,11 +1831,14 @@ export default function App() {
       const flip = modeRef.current === 'ONLINE' && onlineTeamRef.current === 'P2';
       const hit = arena3d?.pickLane(e.clientX, e.clientY, flip);
       if (!hit) return;
-      if (modeRef.current === 'LOCAL_2P' && hit.yNorm < 0.45) {
-        handleDeploy('P2', hit.lane);
-      } else {
-        handleDeploy(modeRef.current === 'ONLINE' ? onlineTeamRef.current : 'P1', hit.lane);
-      }
+      const tappedTeam: Team =
+        modeRef.current === 'LOCAL_2P' && hit.yNorm < 0.45
+          ? 'P2'
+          : modeRef.current === 'ONLINE'
+            ? onlineTeamRef.current
+            : 'P1';
+      arena3d?.triggerTapRipple(hit.lane, hit.yNorm, tappedTeam, flip);
+      handleDeploy(tappedTeam, hit.lane);
     };
 
     domEl.addEventListener('pointermove', onPointerMove);
@@ -1812,6 +2074,7 @@ export default function App() {
           onEquipTheme={handleEquipTheme}
           onBuySkin={handleBuySkin}
           onEquipSkin={handleEquipSkin}
+          onBuyUpgrade={handleBuyUpgrade}
           onWatchFreeCoinAd={handleWatchShopFreeCoinsAd}
         />
       )}
@@ -1882,8 +2145,11 @@ export default function App() {
             gameAudio.playClick();
             setDifficulty(d);
           }}
+          onSelectDoctrine={handleSelectDoctrine}
+          onBuyUpgrade={handleBuyUpgrade}
           onToggleMute={toggleMute}
-          onStartGame={() => startNewMatch(mode, difficulty, null)}
+          onStartGame={() => startNewMatch(mode, difficulty, null, false)}
+          onStartEndless={handleStartEndless}
           onStartCampaignStage={handleStartCampaignStage}
           onWatchRewardedAd={handleWatchStarterManaAd}
           onOpenShop={() => {
@@ -1945,13 +2211,17 @@ export default function App() {
   const mySwapLeft = myTeam === 'P1' ? hud.p1SwapLeft : hud.p2SwapLeft;
   const mySpawned = myTeam === 'P1' ? hud.p1Spawned : hud.p2Spawned;
   const myUsedPowers = myTeam === 'P1' ? hud.p1UsedPowers : hud.p2UsedPowers;
+  const myPowerCooldowns = myTeam === 'P1' ? hud.p1PowerCooldowns : hud.p2PowerCooldowns;
   const myStampede = myTeam === 'P1' ? hud.p1Stampede : hud.p2Stampede;
   const myFreezeActiveLeft = myTeam === 'P1' ? hud.p2FrozenLeft : hud.p1FrozenLeft;
   const myFuryActiveLeft = myTeam === 'P1' ? hud.p1FuryLeft : hud.p2FuryLeft;
+  const myStreak = myTeam === 'P1' ? hud.p1Streak : hud.p2Streak;
+  const myGateFlash = myTeam === 'P1' ? hud.p1GateFlash : hud.p2GateFlash;
 
   const enemyHp = enemyTeam === 'P1' ? hud.p1Hp : hud.p2Hp;
   const enemyMaxHp = enemyTeam === 'P1' ? hud.p1MaxHp : hud.p2MaxHp;
   const enemySpawned = enemyTeam === 'P1' ? hud.p1Spawned : hud.p2Spawned;
+  const enemyGateFlash = enemyTeam === 'P1' ? hud.p1GateFlash : hud.p2GateFlash;
 
   const myInfo = onlinePlayers.find((p) => p.team === myTeam);
   const enemyInfo = onlinePlayers.find((p) => p.team === enemyTeam);
@@ -1960,13 +2230,15 @@ export default function App() {
     mode === 'ONLINE'
       ? `${enemyInfo?.name ?? 'Rival'}`
       : mode === 'VS_AI'
-        ? activeCampaignStage
-          ? activeCampaignStage.bossName
-          : `AI · ${difficulty.charAt(0) + difficulty.slice(1).toLowerCase()}`
+        ? hud.endless
+          ? `W${hud.waveNumber} · ${hud.waveTitle}`
+          : activeCampaignStage
+            ? activeCampaignStage.bossName
+            : `AI · ${difficulty.charAt(0) + difficulty.slice(1).toLowerCase()}`
         : 'P2 Red';
 
-  const myHpPct = Math.round((myHp / myMaxHp) * 100);
-  const enemyHpPct = Math.round((enemyHp / enemyMaxHp) * 100);
+  const myHpPct = Math.max(0, Math.min(100, Math.round((myHp / myMaxHp) * 100)));
+  const enemyHpPct = Math.max(0, Math.min(100, Math.round((enemyHp / enemyMaxHp) * 100)));
   const flipRailLeft = mode !== 'LOCAL_2P' && leftHanded;
 
   const hasTimedOverlay =
@@ -1999,26 +2271,50 @@ export default function App() {
               <ArrowLeft className="w-4 h-4" />
             </button>
 
-            {/* Center: Uncramped Dual Barn HP Progress Bars + Match Clock */}
+            {/* Center: Reactive Fighting-Game Barn HP Bars + Match Clock */}
             <div className="flex-1 min-w-0 flex items-center gap-2">
               {/* Player Barn HP */}
-              <div className="flex-1 min-w-0">
+              <div
+                key={`my-hp-${myGateFlash > 0.45 ? myHp : 'idle'}`}
+                className={`flex-1 min-w-0 ${myGateFlash > 0.2 ? 'animate-bar-jolt' : ''}`}
+              >
                 <div className="flex items-baseline justify-between gap-1 text-[11px] font-bold leading-none mb-1">
                   <span
                     className={`truncate ${myTeam === 'P1' ? 'text-sky-200' : 'text-rose-200'}`}
                   >
                     {myLabel}
                   </span>
-                  <span className="font-mono text-[11px] font-extrabold tabular-nums text-white shrink-0">
+                  <span
+                    className={`font-mono text-[11px] font-extrabold tabular-nums shrink-0 transition-colors ${
+                      myGateFlash > 0.2 ? 'text-rose-300' : 'text-white'
+                    }`}
+                  >
                     {myHp} <span className="text-[9px] font-semibold text-white/70">HP</span>
                   </span>
                 </div>
-                <div className="h-3 w-full bg-[#240e04] rounded-full overflow-hidden border border-white/20 p-0.5">
+                <div
+                  className={`relative h-3.5 w-full bg-[#240e04] rounded-full overflow-hidden border p-0.5 transition-colors ${
+                    myGateFlash > 0.2
+                      ? 'border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.75)]'
+                      : myHpPct <= 30
+                        ? 'border-rose-400/70'
+                        : 'border-white/25'
+                  }`}
+                >
+                  {/* Lagging damage-drain trail */}
                   <div
-                    className={`h-full rounded-full transition-all duration-150 ${
-                      myTeam === 'P1'
-                        ? 'bg-gradient-to-r from-blue-500 to-sky-300'
-                        : 'bg-gradient-to-r from-rose-500 to-red-300'
+                    aria-hidden="true"
+                    className="absolute inset-y-0.5 left-0.5 rounded-full bg-amber-300/90 transition-all duration-700 ease-out"
+                    style={{ width: `calc(${myHpPct}% - 4px)` }}
+                  />
+                  {/* Live HP fill */}
+                  <div
+                    className={`relative h-full rounded-full transition-all duration-150 ${
+                      myGateFlash > 0.25
+                        ? 'bg-gradient-to-r from-rose-500 to-amber-200'
+                        : myTeam === 'P1'
+                          ? 'bg-gradient-to-r from-blue-600 via-blue-400 to-sky-300'
+                          : 'bg-gradient-to-r from-rose-600 via-rose-400 to-red-300'
                     }`}
                     style={{ width: `${myHpPct}%` }}
                   />
@@ -2027,24 +2323,35 @@ export default function App() {
 
               <div
                 className={`shrink-0 px-2 py-1 rounded-xl font-mono text-xs font-extrabold tabular-nums border-b-2 leading-none ${
-                  hud.overtime
-                    ? 'bg-amber-400 text-slate-950 border-amber-700'
-                    : hud.finalRush
-                      ? 'bg-amber-500 text-slate-950 border-amber-800'
-                      : 'bg-[#2a1205] text-amber-200 border-black'
+                  hud.endless
+                    ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 border-orange-800'
+                    : hud.overtime
+                      ? 'bg-amber-400 text-slate-950 border-amber-700 animate-pulse'
+                      : hud.finalRush
+                        ? 'bg-amber-500 text-slate-950 border-amber-800'
+                        : 'bg-[#2a1205] text-amber-200 border-black'
                 }`}
               >
-                {hud.overtime
-                  ? 'OT'
-                  : hud.finalRush
-                    ? `RUSH ${formatClock(hud.timeRemaining)}`
-                    : formatClock(hud.timeRemaining)}
+                {hud.endless
+                  ? `WAVE ${hud.waveNumber}`
+                  : hud.overtime
+                    ? 'OT'
+                    : hud.finalRush
+                      ? `RUSH ${formatClock(hud.timeRemaining)}`
+                      : formatClock(hud.timeRemaining)}
               </div>
 
               {/* Enemy Barn HP */}
-              <div className="flex-1 min-w-0">
+              <div
+                key={`enemy-hp-${enemyGateFlash > 0.45 ? enemyHp : 'idle'}`}
+                className={`flex-1 min-w-0 ${enemyGateFlash > 0.2 ? 'animate-bar-jolt' : ''}`}
+              >
                 <div className="flex items-baseline justify-between gap-1 text-[11px] font-bold leading-none mb-1">
-                  <span className="font-mono text-[11px] font-extrabold tabular-nums text-white shrink-0">
+                  <span
+                    className={`font-mono text-[11px] font-extrabold tabular-nums shrink-0 transition-colors ${
+                      enemyGateFlash > 0.2 ? 'text-amber-300' : 'text-white'
+                    }`}
+                  >
                     {enemyHp} <span className="text-[9px] font-semibold text-white/70">HP</span>
                   </span>
                   <span
@@ -2053,12 +2360,27 @@ export default function App() {
                     {enemyLabel}
                   </span>
                 </div>
-                <div className="h-3 w-full bg-[#240e04] rounded-full overflow-hidden border border-white/20 p-0.5">
+                <div
+                  className={`relative h-3.5 w-full bg-[#240e04] rounded-full overflow-hidden border p-0.5 transition-colors ${
+                    enemyGateFlash > 0.2
+                      ? 'border-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.85)]'
+                      : 'border-white/25'
+                  }`}
+                >
+                  {/* Lagging damage-drain trail (right-aligned) */}
                   <div
-                    className={`h-full rounded-full transition-all duration-150 ml-auto ${
-                      enemyTeam === 'P2'
-                        ? 'bg-gradient-to-r from-red-300 to-rose-500'
-                        : 'bg-gradient-to-r from-sky-300 to-blue-500'
+                    aria-hidden="true"
+                    className="absolute inset-y-0.5 right-0.5 rounded-full bg-amber-300/90 transition-all duration-700 ease-out"
+                    style={{ width: `calc(${enemyHpPct}% - 4px)` }}
+                  />
+                  {/* Live HP fill */}
+                  <div
+                    className={`relative h-full rounded-full transition-all duration-150 ml-auto ${
+                      enemyGateFlash > 0.25
+                        ? 'bg-gradient-to-r from-yellow-200 to-amber-400'
+                        : enemyTeam === 'P2'
+                          ? 'bg-gradient-to-r from-red-300 via-rose-400 to-rose-600'
+                          : 'bg-gradient-to-r from-sky-300 via-blue-400 to-blue-600'
                     }`}
                     style={{ width: `${enemyHpPct}%` }}
                   />
@@ -2174,15 +2496,12 @@ export default function App() {
             </div>
           )}
 
-          {/* Full-Height 3D WebGL Arena + Ergonomic Side Power Rails (Flippable Left/Right) */}
-          <div
-            className={`flex-1 min-h-0 flex w-full overflow-hidden ${
-              flipRailLeft ? 'flex-row-reverse' : 'flex-row'
-            }`}
-          >
+          {/* Full-Width 3D WebGL Arena + Carved-Oak Battle Command Deck */}
+          <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
             {mode === 'LOCAL_2P' && (
-              <SidePowerRail
-                side="left"
+              <BattleCommandDeck
+                position="top"
+                compact
                 label="P2"
                 accent="red"
                 team="P2"
@@ -2192,9 +2511,11 @@ export default function App() {
                 mana={hud.p2Mana}
                 maxMana={hud.p2MaxMana}
                 usedPowers={hud.p2UsedPowers}
+                powerCooldowns={hud.p2PowerCooldowns}
                 freezeActiveLeft={hud.p1FrozenLeft}
                 furyActiveLeft={hud.p2FuryLeft}
                 stampedeCharge={hud.p2Stampede}
+                spawnedCount={hud.p2Spawned}
                 onSwap={() => handleSwapQueue('P2')}
                 onCast={(kind) => handleCastPower('P2', kind)}
                 onStampede={() => handleTriggerStampede('P2')}
@@ -2202,7 +2523,7 @@ export default function App() {
               />
             )}
 
-            <div className="flex-1 min-w-0 relative h-full bg-[#52c45a]">
+            <div className="flex-1 min-h-0 min-w-0 relative w-full bg-[#1e6b2d]">
             <div ref={viewportMountRef} className="w-full h-full">
               {webglFallback && (
                 <canvas
@@ -2236,6 +2557,38 @@ export default function App() {
                   boxShadow: `inset 0 0 42px ${POWER_STYLES[hud.castBanner.kind].glowColor}, inset 0 0 0 4px ${POWER_STYLES[hud.castBanner.kind].glowColor}`,
                 }}
               />
+            )}
+
+            {/* Barn Smash & Danger Edge Vignette (pure boxShadow, zero backdrop-blur) */}
+            {(myGateFlash > 0.08 || enemyGateFlash > 0.08) && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none z-10"
+                style={{
+                  opacity: Math.min(1, Math.max(myGateFlash, enemyGateFlash)),
+                  boxShadow:
+                    myGateFlash >= enemyGateFlash
+                      ? 'inset 0 -24px 48px rgba(244,63,94,0.85), inset 0 0 0 4px rgba(244,63,94,0.85)'
+                      : 'inset 0 24px 48px rgba(250,204,21,0.8), inset 0 0 0 4px rgba(250,204,21,0.75)',
+                }}
+              />
+            )}
+
+            {/* Live Breakthrough Streak Badge */}
+            {myStreak >= 2 && (
+              <div
+                key={`streak-${myStreak}`}
+                className={`absolute bottom-3 z-20 pointer-events-none animate-hud-pop ${
+                  flipRailLeft ? 'right-2.5' : 'left-2.5'
+                }`}
+              >
+                <div className="bg-gradient-to-r from-amber-500 to-orange-600 border-2 border-yellow-200 rounded-xl px-2.5 py-1 shadow-xl flex items-center gap-1.5 text-slate-950">
+                  <Flame className="w-3.5 h-3.5 fill-yellow-100 text-yellow-100 shrink-0" />
+                  <span className="font-display text-xs font-extrabold tracking-wide whitespace-nowrap">
+                    {myStreak >= 4 ? `${myStreak}× UNSTOPPABLE!` : `${myStreak}× STREAK!`}
+                  </span>
+                </div>
+              </div>
             )}
 
             {/* Quick Emote Picker Tray (Online Mode) */}
@@ -2443,7 +2796,7 @@ export default function App() {
               </div>
             )}
             {/* Start-of-Match Opponent & Objective Briefing Banner */}
-            {showObjectiveBanner && !hud.castBanner && onlineCountdown === null && (
+            {showObjectiveBanner && !hud.castBanner && !hud.pendingDraft && onlineCountdown === null && (
               <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 w-[min(94%,360px)]">
                 <div className="bg-slate-950/95 border-2 border-amber-400 rounded-2xl px-3 py-2.5 shadow-2xl text-white flex items-start gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center shrink-0 mt-0.5">
@@ -2452,27 +2805,31 @@ export default function App() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-display text-sm font-bold text-amber-300 leading-tight">
-                        {activeCampaignStage
-                          ? `Stage ${activeCampaignStage.stageNumber}: ${activeCampaignStage.bossName}`
-                          : mode === 'ONLINE'
-                            ? `1v1 vs ${enemyLabel}`
-                            : mode === 'LOCAL_2P'
-                              ? 'Local 2P Duel'
-                              : `vs ${enemyLabel}`}
+                        {hud.endless
+                          ? `Endless Wave ${hud.waveNumber}: ${hud.waveTitle}`
+                          : activeCampaignStage
+                            ? `Stage ${activeCampaignStage.stageNumber}: ${activeCampaignStage.bossName}`
+                            : mode === 'ONLINE'
+                              ? `1v1 vs ${enemyLabel}`
+                              : mode === 'LOCAL_2P'
+                                ? 'Local 2P Duel'
+                                : `vs ${enemyLabel}`}
                       </span>
                       <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-600/80 text-white">
                         {enemyMaxHp} Barn HP
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-200 leading-snug mt-0.5">
-                      {activeCampaignStage
-                        ? activeCampaignStage.tagline
-                        : 'Tap any numbered lane (1–5) to send sheep.'}
+                      {hud.endless
+                        ? 'Smash each boss barn to heal +35 HP and draft a permanent Relic!'
+                        : activeCampaignStage
+                          ? activeCampaignStage.tagline
+                          : 'Tap any numbered lane (1–5) to send sheep. Stack 3+ in one lane for Flock Charge!'}
                     </p>
                     <p className="text-[10.5px] font-semibold text-sky-300 leading-snug mt-0.5">
                       {mode === 'LOCAL_2P'
-                        ? 'Bottom = P1 Blue · Top = P2 Red. Tap your half of any lane to deploy!'
-                        : `Goal: Push sheep into the top ${enemyTeam === 'P2' ? 'Red' : 'Blue'} Barn to drop HP to 0. Hold any power for info.`}
+                        ? 'Bottom = P1 Blue · Top = P2 Red. Spells recharge automatically on cooldown!'
+                        : `Spells recharge on cooldown · Mid-match Relic Drafts unlock power-ups!`}
                     </p>
                   </div>
                   <button
@@ -2487,13 +2844,86 @@ export default function App() {
               </div>
             )}
 
-            {/* Long-Press / Hover Ability Tooltip Card */}
-            {inspectedAbility && (
+            {/* Compact Active Relics Strip (Top-Left of Arena during Solo/Endless) */}
+            {hud.p1Relics.length > 0 && !hud.pendingDraft && mode === 'VS_AI' && (
+              <div className="absolute top-2 left-2 z-20 pointer-events-none flex flex-wrap gap-1 max-w-[65%]">
+                {hud.p1Relics.map((rid) => (
+                  <span
+                    key={rid}
+                    className="px-2 py-0.5 rounded-lg bg-slate-950/85 border border-amber-400/65 text-[10px] font-bold text-amber-200 shadow-md whitespace-nowrap"
+                  >
+                    ★ {RELIC_CATALOG[rid].name}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Mid-Match / Wave-Clear 3-Card Relic Draft Modal (zero backdrop-blur over WebGL) */}
+            {hud.pendingDraft && hud.pendingDraft.length > 0 && gameState === 'PLAYING' && (
               <div
-                className={`absolute bottom-3 z-30 pointer-events-none w-[min(86%,260px)] ${
-                  flipRailLeft ? 'left-2.5' : 'right-2.5'
-                }`}
+                className="absolute inset-0 z-40 bg-black/80 flex items-center justify-center p-3"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Choose a Meadow Relic"
               >
+                <div className="w-full max-w-md bg-[#fffdf7] rounded-3xl border-4 border-[#854d0e] shadow-2xl p-4 sm:p-5 text-slate-900">
+                  <div className="text-center mb-3">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-400 text-[11px] font-extrabold text-amber-900 uppercase tracking-wide">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                      <span>
+                        {hud.endless && hud.waveNumber > 1
+                          ? `Wave ${hud.waveNumber - 1} Cleared · +35 Barn HP`
+                          : 'Mid-Match Relic Draft'}
+                      </span>
+                    </div>
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 mt-1">
+                      Choose 1 Build Upgrade
+                    </h2>
+                    <p className="text-xs text-[#5c3d1e]">
+                      Battle paused · Tap a card (or press 1, 2, 3) to power up your flock!
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {hud.pendingDraft.map((relicId, idx) => {
+                      const relic = RELIC_CATALOG[relicId];
+                      return (
+                        <button
+                          key={relicId}
+                          type="button"
+                          onClick={() => handlePickRelic(relicId)}
+                          className={`w-full text-left rounded-2xl p-3 border-2 bg-gradient-to-r ${relic.accentClass} text-white shadow-lg hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-between gap-3 cursor-pointer`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-black/35 text-white">
+                                {idx + 1}
+                              </span>
+                              <span className="font-display text-base font-bold leading-tight">
+                                {relic.name}
+                              </span>
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/20 text-white">
+                                {relic.tag}
+                              </span>
+                            </div>
+                            <p className="text-xs text-white/95 leading-snug mt-1">
+                              {relic.description}
+                            </p>
+                          </div>
+                          <span className="shrink-0 px-2.5 py-1.5 rounded-xl bg-white text-slate-950 font-bold text-xs shadow">
+                            Pick
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Long-Press / Hover Ability Tooltip Card */}
+            {inspectedAbility && !hud.pendingDraft && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none w-[min(92%,280px)]">
                 <div className="bg-slate-950/95 border-2 border-sky-400/80 rounded-2xl px-3 py-2 shadow-2xl text-white">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-display text-sm font-bold text-white leading-tight">
@@ -2512,10 +2942,12 @@ export default function App() {
                     <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono font-bold">
                       <span className="inline-flex items-center gap-1 text-sky-300">
                         <Droplet className="w-3 h-3 fill-sky-400 text-sky-400" />
-                        Cost: {inspectedAbility.cost} Mana (1×/match)
+                        {inspectedAbility.cost} Mana · {inspectedAbility.cooldownSec}s CD
                       </span>
                       {inspectedAbility.used ? (
-                        <span className="text-emerald-400">Used</span>
+                        <span className="text-amber-300">
+                          Recharges in {Math.max(1, Math.ceil(inspectedAbility.cooldownLeft))}s
+                        </span>
                       ) : inspectedAbility.manaGap > 0 ? (
                         <span className="text-amber-300">Need +{inspectedAbility.manaGap}</span>
                       ) : (
@@ -2528,8 +2960,9 @@ export default function App() {
             )}
             </div>
 
-            <SidePowerRail
-              side={flipRailLeft ? 'left' : 'right'}
+            <BattleCommandDeck
+              position="bottom"
+              flipHandedness={flipRailLeft}
               label={mode === 'LOCAL_2P' ? 'P1' : 'Powers'}
               accent="wood"
               team={myTeam}
@@ -2539,9 +2972,11 @@ export default function App() {
               mana={myMana}
               maxMana={myMaxMana}
               usedPowers={myUsedPowers}
+              powerCooldowns={myPowerCooldowns}
               freezeActiveLeft={myFreezeActiveLeft}
               furyActiveLeft={myFuryActiveLeft}
               stampedeCharge={myStampede}
+              spawnedCount={mySpawned}
               onSwap={() => handleSwapQueue(myTeam)}
               onCast={(kind) => handleCastPower(myTeam, kind)}
               onStampede={() => handleTriggerStampede(myTeam)}
@@ -2569,9 +3004,11 @@ export default function App() {
                   {mode === 'ONLINE'
                     ? `Room ${onlineRoomCode ?? ''}`
                     : mode === 'VS_AI'
-                      ? activeCampaignStage
-                        ? `Stage ${activeCampaignStage.stageNumber}: ${activeCampaignStage.bossName}`
-                        : difficulty
+                      ? hud.endless
+                        ? `Endless Wave ${hud.waveNumber}`
+                        : activeCampaignStage
+                          ? `Stage ${activeCampaignStage.stageNumber}: ${activeCampaignStage.bossName}`
+                          : difficulty
                       : '2P Split'}
                 </span>
               </div>
@@ -2649,6 +3086,74 @@ export default function App() {
               </div>
             )}
 
+            {/* Desktop Upcoming Flock Queue: Ready + Next 2 */}
+            {(() => {
+              const nowCfg = SHEEP_CATALOG[myQueue[0]];
+              const next1Cfg = SHEEP_CATALOG[myQueue[1]];
+              const next2Cfg = SHEEP_CATALOG[myQueue[2] ?? 'standard'];
+              return (
+                <div className="bg-[#f4ebd4] rounded-2xl border border-[#dec89c] p-2">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#6b4423] mb-1.5 px-0.5">
+                    <span>Flock Queue</span>
+                    <span>Ready + Next 2</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="bg-white rounded-xl border-2 border-sky-400 p-1.5 flex items-center gap-1.5 shadow-xs">
+                      <SheepPreview kind={myQueue[0]} team={myTeam} size={30} />
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[9px] font-extrabold uppercase text-sky-700">Now</div>
+                        <div className="text-[11px] font-bold text-slate-900 truncate">
+                          {nowCfg.name.split(' ').pop()}
+                        </div>
+                        <div className="font-mono text-[10px] font-bold text-blue-700 tabular-nums">
+                          Wt {nowCfg.weight}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={mySwapLeft > 0.01}
+                      onClick={() => handleSwapQueue(myTeam)}
+                      title="Swap Next #1 to Active (or press Q)"
+                      className={`text-left rounded-xl border p-1.5 flex items-center gap-1.5 transition-all ${
+                        mySwapLeft <= 0.01
+                          ? 'bg-[#fffaf0] border-[#c4a265] hover:border-amber-500 cursor-pointer active:scale-[0.98]'
+                          : 'bg-[#efe6cf] border-[#dec89c] opacity-75 cursor-not-allowed'
+                      }`}
+                    >
+                      <SheepPreview kind={myQueue[1]} team={myTeam} size={26} />
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[9px] font-bold uppercase text-amber-800 flex items-center gap-0.5">
+                          <span>Next 1</span>
+                          <ArrowLeftRight className="w-2.5 h-2.5 shrink-0" />
+                        </div>
+                        <div className="text-[10.5px] font-bold text-slate-900 truncate">
+                          {next1Cfg.name.split(' ').pop()}
+                        </div>
+                        <div className="font-mono text-[9.5px] font-bold text-slate-700 tabular-nums">
+                          {mySwapLeft <= 0.01 ? `Wt ${next1Cfg.weight}` : `${Math.ceil(mySwapLeft)}s`}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="bg-[#fbf4e4] rounded-xl border border-[#dec89c] p-1.5 flex items-center gap-1.5">
+                      <SheepPreview kind={myQueue[2] ?? 'standard'} team={myTeam} size={26} />
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[9px] font-bold uppercase text-[#78350f]/80">Next 2</div>
+                        <div className="text-[10.5px] font-bold text-slate-800 truncate">
+                          {next2Cfg.name.split(' ').pop()}
+                        </div>
+                        <div className="font-mono text-[9.5px] font-bold text-slate-600 tabular-nums">
+                          Wt {next2Cfg.weight}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Desktop Stampede Ultimate Gauge & Launch Button */}
             {(() => {
               const pct = Math.min(100, Math.max(0, Math.round((myStampede / STAMPEDE_MAX_CHARGE) * 100)));
@@ -2703,7 +3208,9 @@ export default function App() {
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => startNewMatch(mode, difficulty, activeCampaignStage)}
+                  onClick={() =>
+                    startNewMatch(mode, difficulty, activeCampaignStage, endlessMode)
+                  }
                   className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 border-b-3 border-amber-600 active:translate-y-0.5 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -2726,27 +3233,47 @@ export default function App() {
 
           <div className="bg-gradient-to-b from-[#fffdf7] to-[#fef8e6] rounded-3xl border-4 border-[#854d0e] p-4 shadow-2xl flex-1 min-h-0 flex flex-col justify-between overflow-y-auto gap-3">
             <div>
+              {hud.p1Relics.length > 0 && mode === 'VS_AI' && (
+                <div className="mb-3 rounded-2xl bg-amber-50 border border-amber-300 p-2.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 mb-1">
+                    Active Build Relics ({hud.p1Relics.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {hud.p1Relics.map((rid) => (
+                      <span
+                        key={rid}
+                        title={RELIC_CATALOG[rid].description}
+                        className="px-2 py-0.5 rounded-lg bg-amber-400/25 border border-amber-500/40 text-[11px] font-bold text-amber-950"
+                      >
+                        ★ {RELIC_CATALOG[rid].name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center justify-between mb-2">
                 <h3 className="font-display text-base font-bold text-slate-900">
-                  Magic Powers · 1× Each (Z–B)
+                  Recharging Spells (Z–B)
                 </h3>
                 <span className="text-xs font-semibold text-[#6b4423] tabular-nums">
-                  {Math.max(0, POWER_ORDER.length - myUsedPowers.length)}/5 left · Q swaps
+                  {Math.max(0, POWER_ORDER.length - myUsedPowers.length)}/5 ready · Q swaps
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-1.5">
                 {POWER_ORDER.map((kind, idx) => {
                   const power = POWER_CATALOG[kind];
                   const hotkey = ['Z', 'X', 'C', 'V', 'B'][idx];
-                  const used = myUsedPowers.includes(kind);
+                  const cdLeft = Math.max(0, myPowerCooldowns?.[kind] ?? 0);
+                  const used = cdLeft > 0.05 || (myUsedPowers.includes(kind) && !myPowerCooldowns);
                   const activeLeft =
                     kind === 'freeze'
                       ? myFreezeActiveLeft
                       : kind === 'fury'
                         ? myFuryActiveLeft
                         : 0;
-                  const isRunning = used && activeLeft > 0.05;
-                  const canCast = !used && myMana >= power.cost;
+                  const isRunning = activeLeft > 0.05;
+                  const canCast = !used && !isRunning && myMana >= power.cost;
                   return (
                     <button
                       key={kind}
@@ -2759,7 +3286,7 @@ export default function App() {
                             ? 'bg-cyan-50 border-cyan-400 shadow-sm cursor-default'
                             : 'bg-amber-50 border-amber-400 shadow-sm cursor-default'
                           : used
-                            ? 'bg-[#efe6cf]/60 border-[#e2d4b0] opacity-55 cursor-not-allowed'
+                            ? 'bg-[#efe6cf]/70 border-[#e2d4b0] opacity-75 cursor-not-allowed'
                             : canCast
                               ? 'bg-white border-[#dec89c] hover:border-amber-500 shadow-sm active:scale-[0.98] cursor-pointer'
                               : 'bg-[#f4ebd4]/75 border-[#e6d7b4] opacity-70 cursor-not-allowed'
@@ -2771,27 +3298,17 @@ export default function App() {
                             isRunning
                               ? POWER_STYLES[kind].active
                               : used
-                                ? 'bg-emerald-100 border-emerald-300 text-emerald-700'
+                                ? 'bg-amber-100 border-amber-300 text-amber-800'
                                 : canCast
                                   ? POWER_STYLES[kind].active
                                   : 'bg-[#dfd1ae] border-[#cbb78c] text-[#7a643e]'
                           }`}
                         >
-                          {used && !isRunning ? (
-                            <Check className="w-4 h-4" />
-                          ) : (
-                            <PowerGlyph kind={kind} className="w-4 h-4" />
-                          )}
+                          <PowerGlyph kind={kind} className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span
-                              className={`text-sm font-bold leading-tight ${
-                                used && !isRunning
-                                  ? 'text-slate-500 line-through'
-                                  : 'text-slate-900'
-                              }`}
-                            >
+                            <span className="text-sm font-bold leading-tight text-slate-900">
                               {power.name} ({hotkey})
                             </span>
                             <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-900/10 text-slate-700">
@@ -2814,8 +3331,8 @@ export default function App() {
                           {activeLeft.toFixed(1)}s
                         </span>
                       ) : used ? (
-                        <span className="font-mono text-[11px] font-bold uppercase text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-lg shrink-0">
-                          Used
+                        <span className="font-mono text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-lg tabular-nums shrink-0">
+                          {cdLeft > 0.05 ? `${Math.ceil(cdLeft)}s` : 'CD'}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-sky-700 tabular-nums shrink-0">
@@ -2831,20 +3348,20 @@ export default function App() {
 
             <div className="pt-2 border-t border-[#e8d7b2]">
               <h3 className="font-display text-sm font-bold text-slate-900 mb-1.5">
-                Flock Roster (7)
+                Flock Roster ({Object.keys(SHEEP_CATALOG).length})
               </h3>
-              <div className="grid grid-cols-7 gap-1">
+              <div className="grid grid-cols-5 gap-1">
                 {Object.values(SHEEP_CATALOG).map((unit) => (
                   <div
                     key={unit.kind}
                     title={`${unit.name}: Wt ${unit.weight}, Dmg ${unit.damage} — ${unit.trait}`}
                     className="bg-[#f4ebd4] border border-[#dec89c] rounded-xl p-1 flex flex-col items-center text-center"
                   >
-                    <SheepPreview kind={unit.kind} team={myTeam} size={28} />
-                    <div className="text-[10px] font-bold text-slate-900 mt-0.5 leading-tight truncate w-full">
+                    <SheepPreview kind={unit.kind} team={myTeam} size={26} />
+                    <div className="text-[9.5px] font-bold text-slate-900 mt-0.5 leading-tight truncate w-full">
                       {unit.name.split(' ').pop()}
                     </div>
-                    <div className="text-[10px] font-mono text-blue-700 font-bold tabular-nums">
+                    <div className="text-[9.5px] font-mono text-blue-700 font-bold tabular-nums">
                       Wt {unit.weight}
                     </div>
                   </div>
@@ -2876,7 +3393,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => startNewMatch(mode, difficulty, activeCampaignStage)}
+                onClick={() => startNewMatch(mode, difficulty, activeCampaignStage, endlessMode)}
                 className="min-h-[48px] w-full rounded-xl bg-amber-400 hover:bg-amber-300 border-b-3 border-amber-600 text-slate-950 font-bold text-sm cursor-pointer"
               >
                 Restart Match
@@ -2909,22 +3426,26 @@ export default function App() {
             </div>
 
             <h2 className="font-display text-3xl font-bold text-slate-900">
-              {hud.winner === 'DRAW'
-                ? 'Meadow Draw!'
-                : mode === 'LOCAL_2P'
-                  ? hud.winner === 'P1'
-                    ? 'Blue Flock Wins!'
-                    : 'Red Flock Wins!'
-                  : hud.winner === myTeam
-                    ? 'Victory!'
-                    : 'Defeat!'}
+              {hud.endless
+                ? `Reached Wave ${hud.waveNumber}!`
+                : hud.winner === 'DRAW'
+                  ? 'Meadow Draw!'
+                  : mode === 'LOCAL_2P'
+                    ? hud.winner === 'P1'
+                      ? 'Blue Flock Wins!'
+                      : 'Red Flock Wins!'
+                    : hud.winner === myTeam
+                      ? 'Victory!'
+                      : 'Defeat!'}
             </h2>
             <p className="text-sm text-[#5c3d1e] mt-1">
-              {hud.winner === 'DRAW'
-                ? 'Both barns stood strong until the final whistle.'
-                : hud.winner === myTeam
-                  ? 'Your flock bulldozed the lanes and broke the rival barn!'
-                  : 'The rival flock pushed through your defenses.'}
+              {hud.endless
+                ? `Cleared ${Math.max(0, hud.waveNumber - 1)} boss wave${hud.waveNumber - 1 === 1 ? '' : 's'} · Best Record: Wave ${profile.bestEndlessWave}`
+                : hud.winner === 'DRAW'
+                  ? 'Both barns stood strong until the final whistle.'
+                  : hud.winner === myTeam
+                    ? 'Your flock bulldozed the lanes and broke the rival barn!'
+                    : 'The rival flock pushed through your defenses.'}
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-3 text-left bg-[#f4ebd4] border border-[#dec89c] rounded-2xl p-3.5 tabular-nums">
@@ -3056,7 +3577,7 @@ export default function App() {
                     onClick={handlePlayAgainWithAd}
                     className="flex-1 min-h-[48px] rounded-xl bg-gradient-to-b from-[#22c55e] to-[#16a34a] border-b-4 border-[#14532d] text-white font-display font-bold text-base shadow-md cursor-pointer"
                   >
-                    Play Again
+                    {hud.endless ? 'Play Endless Again' : 'Play Again'}
                   </button>
                   <button
                     type="button"

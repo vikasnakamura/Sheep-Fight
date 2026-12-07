@@ -6,13 +6,38 @@ export type Difficulty = 'CASUAL' | 'NORMAL' | 'FIERCE';
 
 export type Team = 'P1' | 'P2';
 
-export type SheepKind = 'lamb' | 'standard' | 'ram' | 'bomber' | 'knight' | 'giant' | 'king';
+export type SheepKind =
+  | 'lamb'
+  | 'standard'
+  | 'ram'
+  | 'bomber'
+  | 'knight'
+  | 'giant'
+  | 'king'
+  | 'medic'
+  | 'glacier';
 
 export type PowerKind = 'freeze' | 'bomb' | 'vanish' | 'gust' | 'fury';
 
 export type PickupKind = 'mana' | 'heal' | 'berry' | 'turbo';
 
 export type MeadowEventKind = 'golden_lane' | 'tailwind' | 'heavy_gravity' | 'crate_rain';
+
+export type DoctrineId = 'balanced' | 'swarm' | 'fortress' | 'arcane';
+
+export type FlockUpgradeId = 'might' | 'bastion' | 'mana_spring' | 'warhorn';
+
+export type FlockUpgrades = Record<FlockUpgradeId, number>;
+
+export type RelicId =
+  | 'twin_lambs'
+  | 'chain_bomber'
+  | 'vampiric_wool'
+  | 'frostbite_horns'
+  | 'overclock_swap'
+  | 'arcane_conduit'
+  | 'royal_stampede'
+  | 'flock_surge';
 
 export interface ActiveMeadowEvent {
   id: number;
@@ -28,6 +53,7 @@ export interface PowerConfig {
   kind: PowerKind;
   name: string;
   cost: number;
+  cooldownSec: number;
   description: string;
 }
 
@@ -61,6 +87,8 @@ export interface SheepEntity {
   furyTimer: number; // > 0 means boosted speed & +1 weight
   berryBuffed: boolean; // true if claimed a Weight Berry pickup
   hasExploded: boolean; // used by bomber sheep
+  hasChilled?: boolean; // used by glacier ram first-clash frost nova
+  abilityTimer?: number; // used by clover medic healing pulse
 }
 
 export interface MeadowPickup {
@@ -110,7 +138,7 @@ export interface PlayerRuntime {
   maxHp: number;
   mana: number;
   maxMana: number;
-  queue: [SheepKind, SheepKind];
+  queue: [SheepKind, SheepKind, SheepKind];
   cooldown: number;
   maxCooldown: number;
   swapCooldown: number;
@@ -119,11 +147,14 @@ export interface PlayerRuntime {
   gateDamageDealt: number;
   powersUsed: number;
   usedPowers: PowerKind[];
+  powerCooldowns: Partial<Record<PowerKind, number>>;
+  relics: RelicId[];
   pickupsClaimed: number;
   stampedeCharge: number; // 0..100
   stampedeUsed: number;
   streak: number;
   lastGateHitAt: number;
+  lastGateLane: number;
   gateFlash: number;
 }
 
@@ -171,17 +202,26 @@ export interface AudioCue {
     | 'shield'
     | 'swap'
     | 'stampede'
-    | 'event';
+    | 'event'
+    | 'clutch';
   sheepKind?: SheepKind;
   powerKind?: PowerKind;
   eventKind?: MeadowEventKind;
   damage?: number;
+  streak?: number;
   winnerTeam?: Team | 'DRAW';
 }
 
 export interface SimulationState {
   mode: GameMode;
   difficulty: Difficulty;
+  endless: boolean;
+  waveNumber: number;
+  waveTitle: string;
+  p1Doctrine: DoctrineId;
+  p1Upgrades: FlockUpgrades;
+  pendingDraft: RelicId[] | null;
+  draftsOffered: number;
   timeRemaining: number;
   elapsedSec: number;
   overtime: boolean;

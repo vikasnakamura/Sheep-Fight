@@ -41,6 +41,17 @@ class GameAudioEngine {
     return this.muted;
   }
 
+  private vibrate(pattern: number | number[]) {
+    if (this.muted || typeof navigator === 'undefined') return;
+    try {
+      if (typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch {
+      // Ignore haptics errors on unsupported devices
+    }
+  }
+
   playCue(cue: AudioCue, perspectiveTeam: Team = 'P1') {
     switch (cue.type) {
       case 'spawn':
@@ -53,7 +64,7 @@ class GameAudioEngine {
         this.playClash();
         break;
       case 'gateHit':
-        this.playGateHit(cue.damage ?? 12);
+        this.playGateHit(cue.damage ?? 12, cue.streak ?? 1);
         break;
       case 'victory':
         this.playVictory(cue.winnerTeam === perspectiveTeam);
@@ -75,6 +86,9 @@ class GameAudioEngine {
         break;
       case 'event':
         this.playEvent(cue.eventKind ?? 'golden_lane');
+        break;
+      case 'clutch':
+        this.playClutch();
         break;
     }
   }
@@ -224,9 +238,24 @@ class GameAudioEngine {
   }
 
   playSpawn(kind: SheepKind) {
+    const isHeavy = kind === 'giant' || kind === 'knight' || kind === 'king';
+    this.vibrate(isHeavy ? 18 : 10);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+
+    // Tactile launch thump so every tap has instant physical punch
+    const thump = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(isHeavy ? 135 : 195, now);
+    thump.frequency.exponentialRampToValueAtTime(isHeavy ? 46 : 72, now + 0.09);
+    thumpGain.gain.setValueAtTime(isHeavy ? 0.16 : 0.11, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    thump.connect(thumpGain);
+    thumpGain.connect(ctx.destination);
+    thump.start(now);
+    thump.stop(now + 0.11);
 
     const pitchMap: Record<SheepKind, number> = {
       lamb: 580,
@@ -236,8 +265,10 @@ class GameAudioEngine {
       knight: 265,
       giant: 195,
       king: 490,
+      medic: 520,
+      glacier: 345,
     };
-    const baseFreq = pitchMap[kind];
+    const baseFreq = pitchMap[kind] * (0.96 + Math.random() * 0.08);
 
     const osc = ctx.createOscillator();
     const lfo = ctx.createOscillator();
@@ -246,8 +277,8 @@ class GameAudioEngine {
 
     osc.type = kind === 'giant' || kind === 'knight' ? 'sawtooth' : 'triangle';
     osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.18, now + 0.07);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.22, now + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.9, now + 0.17);
 
     lfo.frequency.setValueAtTime(28, now);
     lfoGain.gain.setValueAtTime(14, now);
@@ -255,15 +286,15 @@ class GameAudioEngine {
     lfoGain.connect(osc.frequency);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(kind === 'giant' ? 0.11 : 0.09, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    gain.gain.linearRampToValueAtTime(isHeavy ? 0.12 : 0.095, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
     lfo.start(now);
-    osc.stop(now + 0.18);
-    lfo.stop(now + 0.18);
+    osc.stop(now + 0.19);
+    lfo.stop(now + 0.19);
   }
 
   playPower(kind: PowerKind) {
@@ -381,41 +412,109 @@ class GameAudioEngine {
     }
   }
 
+  playClutch() {
+    this.vibrate([14, 24, 18]);
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [659.25, 987.77, 1318.51].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = now + i * 0.04;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
+
   playClash() {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(160, now);
-    osc.frequency.exponentialRampToValueAtTime(75, now + 0.07);
-    gain.gain.setValueAtTime(0.055, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.09);
+    const jitter = 0.9 + Math.random() * 0.2;
+
+    // Crunchy dual-layer headbutt thud + percussive knock
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(165 * jitter, now);
+    thud.frequency.exponentialRampToValueAtTime(52, now + 0.09);
+    thudGain.gain.setValueAtTime(0.12, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    thud.connect(thudGain);
+    thudGain.connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.11);
+
+    const knock = ctx.createOscillator();
+    const knockGain = ctx.createGain();
+    knock.type = 'square';
+    knock.frequency.setValueAtTime(340 * jitter, now);
+    knock.frequency.exponentialRampToValueAtTime(115, now + 0.045);
+    knockGain.gain.setValueAtTime(0.045, now);
+    knockGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    knock.connect(knockGain);
+    knockGain.connect(ctx.destination);
+    knock.start(now);
+    knock.stop(now + 0.06);
   }
 
-  playGateHit(damage: number) {
+  playGateHit(damage: number, streak = 1) {
+    this.vibrate(damage >= 24 ? [22, 30, 32] : [16, 22, 18]);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(damage >= 25 ? 140 : 190, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.22);
+    // Heavy bass impact punch
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(damage >= 24 ? 135 : 185, now);
+    sub.frequency.exponentialRampToValueAtTime(40, now + 0.26);
+    subGain.gain.setValueAtTime(damage >= 24 ? 0.22 : 0.16, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.29);
 
-    gain.gain.setValueAtTime(damage >= 25 ? 0.18 : 0.13, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    // Wood-splinter crunch noise burst
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(950, now);
+      filter.Q.value = 1.4;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.14, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      src.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(ctx.destination);
+      src.start(now);
+      src.stop(now + 0.18);
+    }
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.25);
+    // Combo-escalating score chime so chaining hits feels addictive!
+    const semitone = Math.min(7, Math.max(0, streak - 1));
+    const chimeFreq = 523.25 * Math.pow(2, semitone / 12);
+    const chime = ctx.createOscillator();
+    const chimeGain = ctx.createGain();
+    chime.type = 'triangle';
+    chime.frequency.setValueAtTime(chimeFreq, now + 0.02);
+    chime.frequency.exponentialRampToValueAtTime(chimeFreq * 1.25, now + 0.14);
+    chimeGain.gain.setValueAtTime(0.09, now + 0.02);
+    chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    chime.connect(chimeGain);
+    chimeGain.connect(ctx.destination);
+    chime.start(now + 0.02);
+    chime.stop(now + 0.22);
   }
 
   playVictory(won: boolean) {

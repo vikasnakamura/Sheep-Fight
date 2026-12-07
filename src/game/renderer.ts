@@ -317,9 +317,27 @@ function drawSheepSprite(
   ctx.fill();
 
   const isKing = sheep.kind === 'king';
-  const woolFill = isKing ? '#fde047' : sheep.team === 'P1' ? '#ffffff' : '#4a3d38';
-  const woolShadow = isKing ? '#eab308' : sheep.team === 'P1' ? '#e2e8f0' : '#322925';
-  const woolStroke = isKing ? '#854d0e' : '#1e293b';
+  const isMedic = sheep.kind === 'medic';
+  const isGlacier = sheep.kind === 'glacier';
+  const woolFill = isKing
+    ? '#fde047'
+    : isMedic
+      ? '#a7f3d0'
+      : isGlacier
+        ? '#bae6fd'
+        : sheep.team === 'P1'
+          ? '#ffffff'
+          : '#4a3d38';
+  const woolShadow = isKing
+    ? '#eab308'
+    : isMedic
+      ? '#34d399'
+      : isGlacier
+        ? '#38bdf8'
+        : sheep.team === 'P1'
+          ? '#e2e8f0'
+          : '#322925';
+  const woolStroke = isKing ? '#854d0e' : isGlacier ? '#0369a1' : isMedic ? '#065f46' : '#1e293b';
   const faceFill = sheep.team === 'P1' ? '#fde68a' : '#786258';
   const earInner = sheep.team === 'P1' ? '#fda4af' : '#a88479';
   const scarfColor = sheep.team === 'P1' ? '#2563eb' : '#dc2626';
@@ -426,7 +444,7 @@ function drawSheepSprite(
     ctx.restore();
   }
 
-  if (sheep.kind === 'ram' || sheep.kind === 'giant' || sheep.kind === 'king') {
+  if (sheep.kind === 'ram' || sheep.kind === 'giant' || sheep.kind === 'king' || sheep.kind === 'glacier') {
     const big = sheep.kind === 'giant';
     drawCurledHorn(ctx, -baseRadius * 0.34, headY - baseRadius * 0.22, -1, baseRadius, big);
     drawCurledHorn(ctx, baseRadius * 0.34, headY - baseRadius * 0.22, 1, baseRadius, big);
@@ -627,5 +645,9 @@ export function getSheepBadgeColor(kind: SheepKind): string {
       return 'text-rose-700';
     case 'king':
       return 'text-yellow-700';
+    case 'medic':
+      return 'text-emerald-700';
+    case 'glacier':
+      return 'text-cyan-700';
   }
 }

@@ -12,6 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: null,
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -100,6 +101,21 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Prevent vite-plugin-pwa's dev entry script from calling import.meta.hot.send()
+      // before HMR connects (or when HMR is disabled), which throws SendBeforeConnectError in Vite 8.
+      {
+        name: 'guard-pwa-dev-hmr-send',
+        apply: 'serve',
+        transform(code: string, id: string) {
+          if (!id.includes('pwa-entry-point-loaded')) {
+            return null;
+          }
+          return code.replace(
+            /import\.meta\.hot\.send\(([^)]+)\);?/,
+            `if (import.meta.hot) { import.meta.hot.on('vite:ws:connect', () => { try { import.meta.hot.send($1); } catch {} }); }`,
+          );
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

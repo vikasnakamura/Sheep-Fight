@@ -10,9 +10,9 @@ import {
 import { SheepAssetFactory, type SheepMeshRig } from './sheepMesh';
 import type { PickupKind, SimulationState, Team } from './types';
 
-const LANE_WIDTH = 2.5;
-const FIELD_WIDTH = LANE_COUNT * LANE_WIDTH; // 12.5
-const FIELD_LENGTH = 26.5; // z from -13.25 (top) to +13.25 (bottom)
+const LANE_WIDTH = 2.65;
+const FIELD_WIDTH = LANE_COUNT * LANE_WIDTH; // 13.25
+const FIELD_LENGTH = 27.5; // z from -13.75 (top) to +13.75 (bottom) — tall epic pasture!
 
 const _vec2 = new THREE.Vector2();
 
@@ -192,15 +192,25 @@ function createBarnDoorTexture(team: Team, maxAniso: number): THREE.CanvasTextur
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = team === 'P1' ? '#2563eb' : '#dc2626';
+  ctx.fillStyle = team === 'P1' ? '#1d4ed8' : '#b91c1c';
   ctx.fillRect(0, 0, 128, 128);
+
+  // Wood plank seams
+  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+  ctx.lineWidth = 3;
+  for (let x = 24; x < 128; x += 26) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 128);
+    ctx.stroke();
+  }
 
   ctx.strokeStyle = team === 'P1' ? '#172554' : '#450a0a';
   ctx.lineWidth = 10;
   ctx.strokeRect(5, 5, 118, 118);
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 9;
   ctx.beginPath();
   ctx.moveTo(14, 14);
   ctx.lineTo(114, 114);
@@ -210,6 +220,88 @@ function createBarnDoorTexture(team: Team, maxAniso: number): THREE.CanvasTextur
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function createBarnRoofTexture(maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Horizontal overlapping wooden shingle rows
+  for (let row = 0; row < 8; row++) {
+    const y = row * 16;
+    ctx.fillStyle = row % 2 === 0 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)';
+    ctx.fillRect(0, y, 256, 16);
+    ctx.fillStyle = 'rgba(0,0,0,0.24)';
+    ctx.fillRect(0, y + 14, 256, 2);
+
+    const offset = (row % 2) * 16;
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    for (let x = offset; x < 256; x += 32) {
+      ctx.fillRect(x, y, 2, 16);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function createOuterMeadowTexture(
+  baseHex: number,
+  flowerA: string,
+  flowerB: string,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const baseColor = new THREE.Color(baseHex);
+  ctx.fillStyle = `#${baseColor.getHexString()}`;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Organic dappled clover & meadow turf patches
+  for (let i = 0; i < 65; i++) {
+    const px = ((i * 97) % 512);
+    const py = ((i * 151) % 512);
+    const r = 18 + (i % 5) * 10;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.06)';
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft grass blade tufts & wildflowers
+  for (let i = 0; i < 120; i++) {
+    const gx = (i * 73) % 512;
+    const gy = (i * 137) % 512;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(15, 50, 20, 0.22)' : 'rgba(190, 242, 100, 0.16)';
+    ctx.fillRect(gx, gy, 3, 7);
+    if (i % 5 === 0) {
+      ctx.fillStyle = i % 10 === 0 ? flowerA : flowerB;
+      ctx.beginPath();
+      ctx.arc(gx + 5, gy + 2, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(7, 7);
   tex.anisotropy = maxAniso;
   return tex;
 }
@@ -225,12 +317,13 @@ export class SheepArena3D {
   public readonly isSoftwareGl: boolean;
   public readonly renderer: THREE.WebGLRenderer;
   public readonly scene: THREE.Scene;
-  public readonly camera: THREE.PerspectiveCamera;
+  public readonly camera: THREE.OrthographicCamera;
 
   private container: HTMLElement;
   private themeConfig: ArenaThemeConfig;
   private sheepFactory: SheepAssetFactory;
   private sheepRigs = new Map<number, SheepMeshRig>();
+  private sheepBirthTime = new Map<number, number>();
   private pickupGroups = new Map<number, THREE.Group>();
   private particleMeshes = new Map<number, THREE.Mesh>();
   private shockwaveMeshes = new Map<number, THREE.Mesh>();
@@ -240,12 +333,27 @@ export class SheepArena3D {
   private lanePickMeshes: THREE.Mesh[] = [];
   private laneHighlightMeshes: THREE.Mesh[] = [];
   private laneDropPads: THREE.Mesh[] = [];
+  private laneClashRings: THREE.Mesh[] = [];
+  private tapRipples: Array<{
+    mesh: THREE.Mesh;
+    age: number;
+    maxAge: number;
+    baseScale: number;
+  }> = [];
+  private lastRenderSec = 0;
+
   private bottomGoalBanner: THREE.Mesh | null = null;
   private topGoalBanner: THREE.Mesh | null = null;
   private blueHomeBannerTex!: THREE.CanvasTexture;
   private redEnemyBannerTex!: THREE.CanvasTexture;
   private redHomeBannerTex!: THREE.CanvasTexture;
   private blueEnemyBannerTex!: THREE.CanvasTexture;
+  private topBarnGroup!: THREE.Group;
+  private bottomBarnGroup!: THREE.Group;
+  private topFlagMat!: THREE.MeshStandardMaterial;
+  private bottomFlagMat!: THREE.MeshStandardMaterial;
+  private topFlags: THREE.Mesh[] = [];
+  private bottomFlags: THREE.Mesh[] = [];
   private bottomGateDoors: THREE.Mesh[] = [];
   private topGateDoors: THREE.Mesh[] = [];
   private topWallMat!: THREE.MeshStandardMaterial;
@@ -257,6 +365,7 @@ export class SheepArena3D {
   private lastFlippedState: boolean | null = null;
 
   private windmillBlades: THREE.Group | null = null;
+  private clouds: Array<{ group: THREE.Group; speed: number; baseY: number; phase: number }> = [];
   private butterflies: Array<{
     group: THREE.Group;
     leftWing: THREE.Mesh;
@@ -290,8 +399,8 @@ export class SheepArena3D {
   private frostSheetGeo: THREE.PlaneGeometry;
   private envRT: THREE.WebGLRenderTarget;
 
-  private baseCamPos = new THREE.Vector3(0, 22.0, 14.0);
-  private camTarget = new THREE.Vector3(0, 0.15, -0.1);
+  private baseCamPos = new THREE.Vector3(0, 33.0, 26.0);
+  private camTarget = new THREE.Vector3(0, 0.35, 0.25);
 
   constructor(
     container: HTMLElement,
@@ -307,7 +416,7 @@ export class SheepArena3D {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     );
@@ -320,16 +429,18 @@ export class SheepArena3D {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(this.themeConfig.skyHex);
-    this.scene.fog = new THREE.Fog(this.themeConfig.skyHex, 42, 110);
+    this.scene.background = new THREE.Color(this.themeConfig.groundHex);
+    this.scene.fog = new THREE.Fog(this.themeConfig.skyHex, 115, 240);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
+    // Keep studio reflections subtle on matte grass/barns so colors stay rich & saturated
+    this.scene.environmentIntensity = 0.28;
     pmrem.dispose();
 
     const aspect = Math.max(0.35, container.clientWidth / Math.max(1, container.clientHeight));
-    this.camera = new THREE.PerspectiveCamera(42, aspect, 0.5, 160);
+    this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 1, 160);
     this.updateCameraForAspect(aspect);
 
     this.sheepFactory = new SheepAssetFactory(options?.playerSkin ?? 'classic');
@@ -376,10 +487,10 @@ export class SheepArena3D {
       sun.shadow.mapSize.set(1024, 1024);
       sun.shadow.camera.near = 2;
       sun.shadow.camera.far = 55;
-      sun.shadow.camera.left = -12;
-      sun.shadow.camera.right = 12;
-      sun.shadow.camera.top = 18;
-      sun.shadow.camera.bottom = -18;
+      sun.shadow.camera.left = -14;
+      sun.shadow.camera.right = 14;
+      sun.shadow.camera.top = 16;
+      sun.shadow.camera.bottom = -16;
       sun.shadow.bias = -0.0005;
       sun.shadow.normalBias = 0.025;
     }
@@ -393,15 +504,32 @@ export class SheepArena3D {
   private buildWorld() {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
 
-    const groundGeo = this.trackGeo(new THREE.PlaneGeometry(110, 110));
+    const groundGeo = this.trackGeo(new THREE.PlaneGeometry(120, 120));
+    const outerTex = createOuterMeadowTexture(
+      this.themeConfig.groundHex,
+      this.themeConfig.flowerA,
+      this.themeConfig.flowerB,
+      maxAniso,
+    );
+    this.sharedTexs.push(outerTex);
     const groundMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: this.themeConfig.groundHex, roughness: 0.95, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.96, metalness: 0 }),
     );
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.04;
+    ground.position.y = -0.05;
     ground.receiveShadow = true;
     this.scene.add(ground);
+
+    // Warm compacted earth & cobblestone pasture apron around the fenced arena
+    const apronGeo = this.trackGeo(new THREE.BoxGeometry(FIELD_WIDTH + 1.5, 0.05, FIELD_LENGTH + 3.2));
+    const apronMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x7c5c38, roughness: 0.95, metalness: 0 }),
+    );
+    const apron = new THREE.Mesh(apronGeo, apronMat);
+    apron.position.set(0, -0.045, 0);
+    apron.receiveShadow = true;
+    this.scene.add(apron);
 
     const laneGeo = this.trackGeo(new THREE.BoxGeometry(LANE_WIDTH - 0.05, 0.06, FIELD_LENGTH));
     const evenTex = createGrassLaneTexture(true, maxAniso, this.themeConfig);
@@ -472,7 +600,7 @@ export class SheepArena3D {
       );
       const pad = new THREE.Mesh(padGeo, padMat);
       pad.rotation.x = -Math.PI / 2;
-      pad.position.set(lx, 0.032, FIELD_LENGTH * 0.5 - 3.3);
+      pad.position.set(lx, 0.032, FIELD_LENGTH * 0.5 - 3.65);
       this.scene.add(pad);
       this.laneDropPads.push(pad);
     }
@@ -542,31 +670,32 @@ export class SheepArena3D {
       this.blueEnemyBannerTex,
     );
 
-    const goalBannerGeo = this.trackGeo(new THREE.PlaneGeometry(FIELD_WIDTH - 0.16, 1.55));
+    const goalBannerGeo = this.trackGeo(new THREE.PlaneGeometry(FIELD_WIDTH - 0.16, 1.25));
     const bottomBannerMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.blueHomeBannerTex,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
         depthWrite: false,
       }),
     );
     this.bottomGoalBanner = new THREE.Mesh(goalBannerGeo, bottomBannerMat);
     this.bottomGoalBanner.rotation.x = -Math.PI / 2;
-    this.bottomGoalBanner.position.set(0, 0.036, FIELD_LENGTH * 0.5 - 1.05);
+    // Positioned cleanly ahead of the bottom barn roof silhouette so text is 100% readable
+    this.bottomGoalBanner.position.set(0, 0.036, FIELD_LENGTH * 0.5 - 1.9);
     this.scene.add(this.bottomGoalBanner);
 
     const topBannerMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.redEnemyBannerTex,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.9,
         depthWrite: false,
       }),
     );
     this.topGoalBanner = new THREE.Mesh(goalBannerGeo, topBannerMat);
     this.topGoalBanner.rotation.x = -Math.PI / 2;
-    this.topGoalBanner.position.set(0, 0.036, -FIELD_LENGTH * 0.5 + 1.05);
+    this.topGoalBanner.position.set(0, 0.036, -FIELD_LENGTH * 0.5 + 1.0);
     this.scene.add(this.topGoalBanner);
 
     const woodMat = this.trackMat(
@@ -600,38 +729,85 @@ export class SheepArena3D {
     this.buildBarn('bottom', FIELD_LENGTH * 0.5 + 0.65);
     this.applyBarnTheme(false);
     this.buildCountrysideTrees();
+    this.buildMeadowPropsAndClouds();
     this.buildWindmillAndButterflies();
     this.buildGoldenBeacon();
     this.buildBarnSmoke();
+    this.buildLaneClashRings();
   }
 
   private buildBarn(slot: 'top' | 'bottom', zCenter: number) {
     const isTop = slot === 'top';
-    const wallMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.78 }));
-    const roofMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.68 }));
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const roofTex = createBarnRoofTexture(maxAniso);
+    this.sharedTexs.push(roofTex);
+
+    const barnGroup = new THREE.Group();
+    barnGroup.position.set(0, 0, zCenter);
+    this.scene.add(barnGroup);
+
+    const wallMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.82 }));
+    const roofMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ map: roofTex, color: 0x991b1b, roughness: 0.68 }),
+    );
+    const trimMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.72 }));
+    const stoneMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 }));
+    const flagMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isTop ? 0xef4444 : 0x38bdf8,
+        emissive: isTop ? 0x991b1b : 0x1d4ed8,
+        emissiveIntensity: 0.25,
+        roughness: 0.5,
+        side: THREE.DoubleSide,
+      }),
+    );
 
     if (isTop) {
+      this.topBarnGroup = barnGroup;
       this.topWallMat = wallMat;
       this.topRoofMat = roofMat;
+      this.topFlagMat = flagMat;
     } else {
+      this.bottomBarnGroup = barnGroup;
       this.bottomWallMat = wallMat;
       this.bottomRoofMat = roofMat;
+      this.bottomFlagMat = flagMat;
     }
 
-    const bodyGeo = this.trackGeo(new THREE.BoxGeometry(FIELD_WIDTH + 0.8, 1.4, 1.3));
+    // Stone foundation curb
+    const baseGeo = this.trackGeo(new THREE.BoxGeometry(FIELD_WIDTH + 1.0, 0.26, 1.55));
+    const base = new THREE.Mesh(baseGeo, stoneMat);
+    base.position.set(0, 0.13, 0);
+    base.receiveShadow = true;
+    barnGroup.add(base);
+
+    const bodyGeo = this.trackGeo(new THREE.BoxGeometry(FIELD_WIDTH + 0.75, 1.25, 1.32));
     const body = new THREE.Mesh(bodyGeo, wallMat);
-    body.position.set(0, 0.7, zCenter);
+    body.position.set(0, 0.82, 0);
     body.castShadow = !this.isSoftwareGl;
     body.receiveShadow = true;
-    this.scene.add(body);
+    barnGroup.add(body);
 
+    // Crisp white corner timber posts + eave fascia beam
+    const cornerGeo = this.trackGeo(new THREE.BoxGeometry(0.22, 1.32, 1.4));
+    for (const side of [-1, 1]) {
+      const corner = new THREE.Mesh(cornerGeo, trimMat);
+      corner.position.set(side * (FIELD_WIDTH * 0.5 + 0.34), 0.82, 0);
+      barnGroup.add(corner);
+    }
+    const fasciaGeo = this.trackGeo(new THREE.BoxGeometry(FIELD_WIDTH + 1.05, 0.14, 1.56));
+    const fascia = new THREE.Mesh(fasciaGeo, trimMat);
+    fascia.position.set(0, 1.45, 0);
+    barnGroup.add(fascia);
+
+    // Pitched shingled roof
     const roofShape = new THREE.Shape();
-    roofShape.moveTo(-0.85, 0);
-    roofShape.lineTo(0.85, 0);
-    roofShape.lineTo(0, 0.95);
+    roofShape.moveTo(-0.92, 0);
+    roofShape.lineTo(0.92, 0);
+    roofShape.lineTo(0, 0.92);
     roofShape.closePath();
 
-    const roofLen = FIELD_WIDTH + 0.9;
+    const roofLen = FIELD_WIDTH + 1.0;
     const roofGeo = this.trackGeo(
       new THREE.ExtrudeGeometry(roofShape, {
         depth: roofLen,
@@ -641,23 +817,66 @@ export class SheepArena3D {
     roofGeo.center();
     const roof = new THREE.Mesh(roofGeo, roofMat);
     roof.rotation.y = Math.PI / 2;
-    roof.position.set(0, 1.85, zCenter);
+    roof.position.set(0, 1.92, 0);
     roof.castShadow = !this.isSoftwareGl;
-    this.scene.add(roof);
+    barnGroup.add(roof);
 
-    const doorGeo = this.trackGeo(new THREE.BoxGeometry(LANE_WIDTH - 0.24, 1.05, 0.14));
+    // White roof ridge beam
+    const ridgeGeo = this.trackGeo(new THREE.BoxGeometry(roofLen + 0.08, 0.14, 0.18));
+    const ridge = new THREE.Mesh(ridgeGeo, trimMat);
+    ridge.position.set(0, 2.38, 0);
+    barnGroup.add(ridge);
+
+    // Cute central barn cupola turret & golden finial spire
+    const cupolaBase = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.15, 0.58, 0.9)), trimMat);
+    cupolaBase.position.set(0, 2.55, 0);
+    barnGroup.add(cupolaBase);
+    const cupolaRoof = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.82, 0.55, 4)), roofMat);
+    cupolaRoof.rotation.y = Math.PI / 4;
+    cupolaRoof.position.set(0, 3.08, 0);
+    barnGroup.add(cupolaRoof);
+    const spireMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.72, roughness: 0.25 }),
+    );
+    const spire = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.03, 0.05, 0.45, 6)), spireMat);
+    spire.position.set(0, 3.45, 0);
+    barnGroup.add(spire);
+
+    // Waving roof pennant flags on left & right eaves for lively team energy
+    const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.055, 0.065, 1.35, 7));
+    const poleMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 }));
+    const pennantShape = new THREE.Shape();
+    pennantShape.moveTo(0, 0.28);
+    pennantShape.lineTo(0.95, 0.08);
+    pennantShape.lineTo(0, -0.22);
+    pennantShape.closePath();
+    const pennantGeo = this.trackGeo(new THREE.ShapeGeometry(pennantShape));
+
+    for (const side of [-1, 1]) {
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      pole.position.set(side * (FIELD_WIDTH * 0.5 - 0.35), 2.7, 0);
+      barnGroup.add(pole);
+
+      const flag = new THREE.Mesh(pennantGeo, flagMat);
+      flag.position.set(side * (FIELD_WIDTH * 0.5 - 0.35), 3.12, 0);
+      barnGroup.add(flag);
+      if (isTop) this.topFlags.push(flag);
+      else this.bottomFlags.push(flag);
+    }
+
+    const doorGeo = this.trackGeo(new THREE.BoxGeometry(LANE_WIDTH - 0.26, 1.04, 0.14));
     for (let i = 0; i < LANE_COUNT; i++) {
       const doorMat = this.trackMat(
         new THREE.MeshStandardMaterial({
           map: isTop ? this.redDoorTex : this.blueDoorTex,
-          roughness: 0.65,
+          roughness: 0.62,
           emissive: 0xffffff,
           emissiveIntensity: 0,
         }),
       );
       const door = new THREE.Mesh(doorGeo, doorMat);
-      door.position.set((i - 2) * LANE_WIDTH, 0.55, zCenter + (isTop ? 0.66 : -0.66));
-      this.scene.add(door);
+      door.position.set((i - 2) * LANE_WIDTH, 0.66, isTop ? 0.68 : -0.68);
+      barnGroup.add(door);
       if (isTop) this.topGateDoors.push(door);
       else this.bottomGateDoors.push(door);
     }
@@ -672,6 +891,11 @@ export class SheepArena3D {
     this.topRoofMat.color.setHex(topIsBlue ? 0x1e40af : 0x7f1d1d);
     this.bottomWallMat.color.setHex(topIsBlue ? 0x991b1b : 0x1e3a8a);
     this.bottomRoofMat.color.setHex(topIsBlue ? 0x7f1d1d : 0x1e40af);
+
+    this.topFlagMat.color.setHex(topIsBlue ? 0x38bdf8 : 0xef4444);
+    this.topFlagMat.emissive.setHex(topIsBlue ? 0x1d4ed8 : 0x991b1b);
+    this.bottomFlagMat.color.setHex(topIsBlue ? 0xef4444 : 0x38bdf8);
+    this.bottomFlagMat.emissive.setHex(topIsBlue ? 0x991b1b : 0x1d4ed8);
 
     for (const door of this.topGateDoors) {
       const mat = door.material as THREE.MeshStandardMaterial;
@@ -696,6 +920,196 @@ export class SheepArena3D {
     }
   }
 
+  private buildMeadowPropsAndClouds() {
+    // Composite golden hay bales & mossy pasture boulders along the fences
+    const hayGeo = this.trackGeo(new THREE.CylinderGeometry(0.56, 0.56, 1.05, 10));
+    const hayMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.9, metalness: 0 }),
+    );
+    const twineGeo = this.trackGeo(new THREE.TorusGeometry(0.57, 0.045, 6, 14));
+    const twineMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.92 }),
+    );
+    const haySpots: Array<[number, number, number]> = [
+      [-8.0, 8.2, 0.3],
+      [-8.2, 9.7, -0.4],
+      [-8.1, -9.8, 0.2],
+      [8.0, -7.2, 0.5],
+      [8.2, 8.8, -0.2],
+    ];
+    for (const [hx, hz, rotY] of haySpots) {
+      const bale = new THREE.Group();
+      bale.position.set(hx, 0.54, hz);
+      bale.rotation.y = rotY;
+      const body = new THREE.Mesh(hayGeo, hayMat);
+      body.rotation.z = Math.PI / 2;
+      body.castShadow = !this.isSoftwareGl;
+      body.receiveShadow = true;
+      bale.add(body);
+      for (const offset of [-0.26, 0.26]) {
+        const band = new THREE.Mesh(twineGeo, twineMat);
+        band.rotation.y = Math.PI / 2;
+        band.position.x = offset;
+        bale.add(band);
+      }
+      this.scene.add(bale);
+    }
+
+    // Charming countryside pond with stone rim & lily pads on the right meadow flank
+    const pondGroup = new THREE.Group();
+    pondGroup.position.set(9.4, 0.01, 2.6);
+    const pondRim = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(1.75, 1.9, 0.1, 16)),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.92 })),
+    );
+    pondRim.scale.set(1.0, 1, 1.45);
+    pondGroup.add(pondRim);
+    const pondWater = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(1.48, 1.5, 0.12, 16)),
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x0284c7,
+          roughness: 0.18,
+          metalness: 0.25,
+          emissive: 0x0369a1,
+          emissiveIntensity: 0.2,
+        }),
+      ),
+    );
+    pondWater.scale.set(1.0, 1, 1.42);
+    pondWater.position.y = 0.02;
+    pondGroup.add(pondWater);
+    const lilyMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 }));
+    for (const [lx, lz, lr] of [
+      [-0.45, -0.65, 0.34],
+      [0.55, 0.45, 0.28],
+      [-0.2, 0.85, 0.24],
+    ]) {
+      const pad = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(lr, lr, 0.04, 10)), lilyMat);
+      pad.position.set(lx, 0.09, lz);
+      pondGroup.add(pad);
+    }
+    this.scene.add(pondGroup);
+
+    const rockGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.58, 0));
+    const rockMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9, metalness: 0.05 }),
+    );
+    const bushGeo = this.trackGeo(new THREE.SphereGeometry(0.54, 10, 8));
+    const bushMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 }),
+    );
+    const flowerDotGeo = this.trackGeo(new THREE.SphereGeometry(0.12, 6, 6));
+    const flowerDotMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.25 }),
+    );
+
+    const sideDecor: Array<[number, number, number]> = [
+      [-7.9, -7.8, 1.0],
+      [-8.0, 0.5, 1.2],
+      [-7.9, 5.2, 0.95],
+      [7.9, -2.4, 1.1],
+      [8.0, 6.4, 1.0],
+      [8.1, -11.4, 1.15],
+    ];
+    for (const [dx, dz, sc] of sideDecor) {
+      const cluster = new THREE.Group();
+      cluster.position.set(dx, 0, dz);
+      cluster.scale.setScalar(sc);
+      const rock = new THREE.Mesh(rockGeo, rockMat);
+      rock.position.set(0.35, 0.35, 0.2);
+      rock.scale.set(1.1, 0.72, 0.9);
+      rock.castShadow = !this.isSoftwareGl;
+      cluster.add(rock);
+
+      const bush = new THREE.Mesh(bushGeo, bushMat);
+      bush.position.set(-0.25, 0.42, -0.15);
+      bush.scale.set(1.15, 0.85, 1.05);
+      bush.castShadow = !this.isSoftwareGl;
+      cluster.add(bush);
+
+      for (const [fx, fy, fz] of [
+        [-0.4, 0.78, -0.05],
+        [-0.1, 0.82, -0.3],
+        [-0.2, 0.72, 0.15],
+      ]) {
+        const dot = new THREE.Mesh(flowerDotGeo, flowerDotMat);
+        dot.position.set(fx, fy, fz);
+        cluster.add(dot);
+      }
+      this.scene.add(cluster);
+    }
+
+    // Soft sunlit clouds drifting gently behind the far barn horizon
+    const cloudGeo = this.trackGeo(new THREE.SphereGeometry(1, 10, 8));
+    const cloudMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+      }),
+    );
+    const cloudAnchors: Array<[number, number, number, number]> = [
+      [-11, 3.8, -18.0, 0.45],
+      [-2, 4.1, -19.2, 0.36],
+      [7, 3.7, -18.4, 0.42],
+      [14, 4.0, -19.5, 0.34],
+    ];
+    cloudAnchors.forEach(([cx, cy, cz, speed], idx) => {
+      const group = new THREE.Group();
+      group.position.set(cx, cy, cz);
+      const puffs: Array<[number, number, number, number]> = [
+        [0, 0, 0, 1.25],
+        [-1.05, -0.12, 0.2, 0.9],
+        [1.05, -0.1, -0.15, 0.95],
+        [0.2, 0.45, 0.1, 0.82],
+      ];
+      for (const [px, py, pz, pr] of puffs) {
+        const puff = new THREE.Mesh(cloudGeo, cloudMat);
+        puff.position.set(px, py, pz);
+        puff.scale.set(pr * 1.2, pr * 0.72, pr);
+        group.add(puff);
+      }
+      this.scene.add(group);
+      this.clouds.push({ group, speed, baseY: cy, phase: idx * 1.7 });
+    });
+  }
+
+  private buildLaneClashRings() {
+    for (let i = 0; i < LANE_COUNT; i++) {
+      const mat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xfacc15,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        }),
+      );
+      const ring = new THREE.Mesh(this.shockwaveGeo, mat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set((i - 2) * LANE_WIDTH, 0.12, 0);
+      ring.visible = false;
+      this.scene.add(ring);
+      this.laneClashRings.push(ring);
+    }
+  }
+
+  public triggerTapRipple(lane: number, yNorm: number, team: Team, flipPerspective = false) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: team === 'P1' ? 0x7dd3fc : 0xfda4af,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(this.shockwaveGeo, mat);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set((lane - 2) * LANE_WIDTH, 0.14, this.mapZ(yNorm, flipPerspective));
+    mesh.scale.setScalar(0.32);
+    this.scene.add(mesh);
+    this.tapRipples.push({ mesh, age: 0, maxAge: 0.36, baseScale: 0.32 });
+  }
+
   private buildCountrysideTrees() {
     const trunkGeo = this.trackGeo(new THREE.CylinderGeometry(0.22, 0.3, 1.4, 7));
     const crownGeo = this.trackGeo(new THREE.ConeGeometry(1.1, 2.2, 7));
@@ -707,17 +1121,25 @@ export class SheepArena3D {
     );
 
     const spots: [number, number, number][] = [
-      [-8.6, -11.2, 1.1],
-      [-9.0, -3.8, 0.92],
-      [-8.5, 4.0, 1.15],
-      [-8.9, 11.2, 0.95],
-      [8.6, -10.5, 1.0],
-      [9.0, -1.8, 1.15],
-      [8.5, 5.2, 0.92],
-      [8.9, 11.4, 1.05],
+      [-8.9, -12.4, 1.15],
+      [-9.5, -5.8, 1.0],
+      [-8.8, 2.6, 1.18],
+      [-9.3, 11.4, 1.05],
+      [-11.2, -1.5, 1.25],
+      [-11.0, 7.0, 1.1],
+      [8.9, -11.6, 1.08],
+      [9.4, -4.6, 1.18],
+      [8.9, 6.2, 0.98],
+      [9.3, 12.0, 1.12],
+      [11.2, -8.0, 1.22],
+      [11.0, 9.2, 1.15],
     ];
 
-    for (const [tx, tz, sc] of spots) {
+    const altLeafMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.84 }),
+    );
+
+    spots.forEach(([tx, tz, sc], idx) => {
       const group = new THREE.Group();
       group.position.set(tx, 0, tz);
       group.scale.setScalar(sc);
@@ -727,25 +1149,26 @@ export class SheepArena3D {
       trunk.castShadow = !this.isSoftwareGl;
       group.add(trunk);
 
-      const crown1 = new THREE.Mesh(crownGeo, leafMat);
+      const chosenLeaf = idx % 2 === 0 ? leafMat : altLeafMat;
+      const crown1 = new THREE.Mesh(crownGeo, chosenLeaf);
       crown1.position.y = 2.0;
       crown1.castShadow = !this.isSoftwareGl;
       group.add(crown1);
 
-      const crown2 = new THREE.Mesh(crownGeo, leafMat);
-      crown2.position.y = 2.9;
+      const crown2 = new THREE.Mesh(crownGeo, chosenLeaf);
+      crown2.position.y = 2.95;
       crown2.scale.setScalar(0.75);
       crown2.castShadow = !this.isSoftwareGl;
       group.add(crown2);
 
       this.scene.add(group);
-    }
+    });
   }
 
   private buildWindmillAndButterflies() {
     // Composite 6-part pastoral windmill on left hillside
     const mill = new THREE.Group();
-    mill.position.set(-9.2, 0, -6.4);
+    mill.position.set(-9.5, 0, -9.0);
 
     const baseGeo = this.trackGeo(new THREE.CylinderGeometry(1.15, 1.38, 1.1, 8));
     const baseMat = this.trackMat(
@@ -914,73 +1337,65 @@ export class SheepArena3D {
 
   private updateCameraForAspect(aspect: number) {
     const clampedAspect = Math.max(0.38, aspect);
-    const isPortrait = clampedAspect < 0.78;
-    const fov = isPortrait ? 25 : 29;
-    this.camera.aspect = clampedAspect;
-    this.camera.fov = fov;
 
-    const halfVRad = THREE.MathUtils.degToRad(fov * 0.5);
-    const tanV = Math.tan(halfVRad);
-    const tanH = tanV * clampedAspect;
+    // Classic 56° 3/4 Orthographic Arcade Diorama camera:
+    // - 100% straight, razor-parallel lanes with ZERO trapezoid slant
+    // - Taller 27.5-unit arena + clear sightline over the bottom barn + full 3D sheep depth
+    const pitchRad = THREE.MathUtils.degToRad(56);
+    const camDir = new THREE.Vector3(0, Math.sin(pitchRad), Math.cos(pitchRad)).normalize();
+    const camDist = 48;
 
-    const idealSinPitch = THREE.MathUtils.clamp(
-      FIELD_WIDTH / (FIELD_LENGTH * clampedAspect),
-      0.68,
-      0.88,
-    );
-    const camZComp = Math.sqrt(Math.max(0.05, 1 - idealSinPitch * idealSinPitch));
-    const camDir = new THREE.Vector3(0, idealSinPitch, camZComp).normalize();
-
-    const halfX = FIELD_WIDTH * 0.5 + 0.08;
-    const halfZ = FIELD_LENGTH * 0.5 + 0.6;
-    const keyCorners = [
-      new THREE.Vector3(-halfX, 0.0, halfZ),
-      new THREE.Vector3(halfX, 0.0, halfZ),
-      new THREE.Vector3(-halfX, 1.9, -halfZ),
-      new THREE.Vector3(halfX, 1.9, -halfZ),
-      new THREE.Vector3(0, 0.0, halfZ + 0.3),
-      new THREE.Vector3(0, 2.0, -(halfZ + 0.3)),
-    ];
-
-    const tempPos = new THREE.Vector3();
-    const proj = new THREE.Vector3();
-    let low = 18;
-    let high = 96;
-
-    for (let iter = 0; iter < 18; iter++) {
-      const mid = (low + high) * 0.5;
-      tempPos.copy(this.camTarget).addScaledVector(camDir, mid);
-      this.camera.position.copy(tempPos);
-      this.camera.lookAt(this.camTarget);
-      this.camera.updateMatrixWorld(true);
-      this.camera.updateProjectionMatrix();
-
-      let fits = true;
-      for (const pt of keyCorners) {
-        proj.copy(pt).applyMatrix4(this.camera.matrixWorldInverse);
-        const depth = -proj.z;
-        if (depth <= 1) {
-          fits = false;
-          break;
-        }
-        const nx = Math.abs(proj.x) / (depth * tanH);
-        const ny = Math.abs(proj.y) / (depth * tanV);
-        if (nx > 0.992 || ny > 0.985) {
-          fits = false;
-          break;
-        }
-      }
-
-      if (fits) {
-        high = mid;
-      } else {
-        low = mid;
-      }
-    }
-
-    this.baseCamPos.copy(this.camTarget).addScaledVector(camDir, high);
+    this.camTarget.set(0, 0.3, 0.1);
+    this.baseCamPos.copy(this.camTarget).addScaledVector(camDir, camDist);
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(this.camTarget);
+    this.camera.updateMatrixWorld(true);
+
+    const halfX = FIELD_WIDTH * 0.5 + 0.65;
+    const halfZ = FIELD_LENGTH * 0.5 + 1.35;
+    const boundsCorners = [
+      new THREE.Vector3(-halfX, 0, halfZ),
+      new THREE.Vector3(halfX, 0, halfZ),
+      new THREE.Vector3(-halfX, 2.2, halfZ),
+      new THREE.Vector3(halfX, 2.2, halfZ),
+      new THREE.Vector3(-halfX, 0, -halfZ),
+      new THREE.Vector3(halfX, 0, -halfZ),
+      new THREE.Vector3(-halfX, 3.6, -halfZ),
+      new THREE.Vector3(halfX, 3.6, -halfZ),
+    ];
+
+    const proj = new THREE.Vector3();
+    let maxAbsX = 0;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const pt of boundsCorners) {
+      proj.copy(pt).applyMatrix4(this.camera.matrixWorldInverse);
+      if (Math.abs(proj.x) > maxAbsX) maxAbsX = Math.abs(proj.x);
+      if (proj.y < minY) minY = proj.y;
+      if (proj.y > maxY) maxY = proj.y;
+    }
+
+    const midY = (minY + maxY) * 0.5;
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).normalize();
+    this.camTarget.addScaledVector(camUp, midY);
+    this.baseCamPos.copy(this.camTarget).addScaledVector(camDir, camDist);
+    this.camera.position.copy(this.baseCamPos);
+    this.camera.lookAt(this.camTarget);
+    this.camera.updateMatrixWorld(true);
+
+    // Show lush framing scenery (trees, pond, windmill) on wider viewports while keeping lanes bold on phones
+    const sidePad = clampedAspect > 0.7 ? 1.15 : 0.35;
+    const requiredHalfW = maxAbsX + sidePad;
+    const requiredHalfH = (maxY - minY) * 0.5 + 0.35;
+
+    const halfH = Math.max(requiredHalfH, requiredHalfW / clampedAspect);
+    const halfW = halfH * clampedAspect;
+
+    this.camera.left = -halfW;
+    this.camera.right = halfW;
+    this.camera.top = halfH;
+    this.camera.bottom = -halfH;
+    this.camera.zoom = 1;
     this.camera.updateProjectionMatrix();
   }
 
@@ -1047,31 +1462,88 @@ export class SheepArena3D {
   syncAndRender(sim: SimulationState, hoveredLane: number | null, flipPerspective = false) {
     this.applyBarnTheme(flipPerspective);
 
+    const nowSec = performance.now() / 1000;
+    const renderDt = this.lastRenderSec > 0 ? Math.min(0.08, Math.max(0.001, nowSec - this.lastRenderSec)) : 0.016;
+    this.lastRenderSec = nowSec;
+
+    // Tactile orthographic camera shake + subtle arcade zoom punch on heavy impacts
     if (sim.screenShake > 0.01) {
-      const mag = sim.screenShake * 0.35;
+      const mag = sim.screenShake * 0.36;
       this.camera.position.set(
         this.baseCamPos.x + (Math.random() - 0.5) * mag,
-        this.baseCamPos.y + (Math.random() - 0.5) * mag * 0.5,
+        this.baseCamPos.y + (Math.random() - 0.5) * mag * 0.55,
         this.baseCamPos.z,
       );
+      const targetZoom = 1 + sim.screenShake * 0.032;
+      if (Math.abs(this.camera.zoom - targetZoom) > 0.001) {
+        this.camera.zoom = targetZoom;
+        this.camera.updateProjectionMatrix();
+      }
     } else {
       this.camera.position.copy(this.baseCamPos);
+      if (Math.abs(this.camera.zoom - 1) > 0.001) {
+        this.camera.zoom = 1;
+        this.camera.updateProjectionMatrix();
+      }
     }
     this.camera.lookAt(this.camTarget);
 
     const bottomFlash = flipPerspective ? sim.p2.gateFlash : sim.p1.gateFlash;
     const topFlash = flipPerspective ? sim.p1.gateFlash : sim.p2.gateFlash;
+    const bottomTeam: Team = flipPerspective ? 'P2' : 'P1';
+    const topTeam: Team = flipPerspective ? 'P1' : 'P2';
 
-    for (const door of this.bottomGateDoors) {
-      (door.material as THREE.MeshStandardMaterial).emissiveIntensity = bottomFlash * 0.85;
-    }
-    for (const door of this.topGateDoors) {
-      (door.material as THREE.MeshStandardMaterial).emissiveIntensity = topFlash * 0.85;
-    }
+    // Barn recoil & impact squash when struck!
+    const topBaseZ = -FIELD_LENGTH * 0.5 - 0.65;
+    const bottomBaseZ = FIELD_LENGTH * 0.5 + 0.65;
+    this.topBarnGroup.position.z = topBaseZ - topFlash * 0.45;
+    this.topBarnGroup.scale.set(1 + topFlash * 0.03, 1 - topFlash * 0.09, 1 + topFlash * 0.04);
+    this.bottomBarnGroup.position.z = bottomBaseZ + bottomFlash * 0.45;
+    this.bottomBarnGroup.scale.set(
+      1 + bottomFlash * 0.03,
+      1 - bottomFlash * 0.09,
+      1 + bottomFlash * 0.04,
+    );
 
-    // Animate windmill sails & butterflies
+    // Animate barn roof pennant flags waving in the breeze
+    const flagWaveSpeed = sim.activeEvent?.kind === 'tailwind' ? 11 : 5.2;
+    this.topFlags.forEach((flag, idx) => {
+      flag.rotation.y = Math.sin(sim.elapsedSec * flagWaveSpeed + idx * 1.4) * 0.42;
+    });
+    this.bottomFlags.forEach((flag, idx) => {
+      flag.rotation.y = Math.sin(sim.elapsedSec * flagWaveSpeed + idx * 1.4 + 0.9) * 0.42;
+    });
+
+    // Gate doors flash on hit AND physically kick open when launching sheep in that lane!
+    this.bottomGateDoors.forEach((door, i) => {
+      const eff = sim.laneEffects[i];
+      const launchKick = eff && eff.team === bottomTeam ? eff.flash : 0;
+      (door.material as THREE.MeshStandardMaterial).emissiveIntensity = Math.max(
+        bottomFlash * 0.95,
+        launchKick * 0.72,
+      );
+      door.rotation.x = launchKick * 0.55;
+      door.position.y = 0.55 + launchKick * 0.16;
+    });
+    this.topGateDoors.forEach((door, i) => {
+      const eff = sim.laneEffects[i];
+      const launchKick = eff && eff.team === topTeam ? eff.flash : 0;
+      (door.material as THREE.MeshStandardMaterial).emissiveIntensity = Math.max(
+        topFlash * 0.95,
+        launchKick * 0.72,
+      );
+      door.rotation.x = -launchKick * 0.55;
+      door.position.y = 0.55 + launchKick * 0.16;
+    });
+
+    // Animate drifting clouds, windmill sails & butterflies
+    for (const cl of this.clouds) {
+      cl.group.position.x += cl.speed * renderDt;
+      if (cl.group.position.x > 16) cl.group.position.x = -16;
+      cl.group.position.y = cl.baseY + Math.sin(sim.elapsedSec * 0.8 + cl.phase) * 0.18;
+    }
     if (this.windmillBlades) {
-      const windSpeed = sim.activeEvent?.kind === 'tailwind' ? 2.6 : 0.95;
+      const windSpeed = sim.activeEvent?.kind === 'tailwind' ? 2.8 : 1.05;
       this.windmillBlades.rotation.z = -sim.elapsedSec * windSpeed;
     }
     for (const bf of this.butterflies) {
@@ -1087,7 +1559,24 @@ export class SheepArena3D {
       bf.rightWing.rotation.y = -flap;
     }
 
-    // Animate damaged barn roof smoke (< 50% HP)
+    // Animate instant local tap ripple rings
+    for (let i = this.tapRipples.length - 1; i >= 0; i--) {
+      const rp = this.tapRipples[i];
+      rp.age += renderDt;
+      const p = rp.age / rp.maxAge;
+      if (p >= 1) {
+        this.scene.remove(rp.mesh);
+        (rp.mesh.material as THREE.Material).dispose();
+        this.tapRipples.splice(i, 1);
+      } else {
+        const ease = 1 - (1 - p) * (1 - p);
+        rp.mesh.scale.setScalar(rp.baseScale + ease * 1.25);
+        rp.mesh.position.y = 0.12 + ease * 0.25;
+        (rp.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.9;
+      }
+    }
+
+    // Animate damaged barn roof smoke (< 55% HP)
     const topHpRatio = flipPerspective ? sim.p1.hp / sim.p1.maxHp : sim.p2.hp / sim.p2.maxHp;
     const bottomHpRatio = flipPerspective ? sim.p2.hp / sim.p2.maxHp : sim.p1.hp / sim.p1.maxHp;
     const updateSmoke = (puffs: THREE.Mesh[], hpRatio: number, zBase: number) => {
@@ -1108,10 +1597,11 @@ export class SheepArena3D {
         mat.color.setHex(hpRatio < 0.28 ? 0x1e293b : 0x64748b);
       });
     };
-    updateSmoke(this.topBarnSmoke, topHpRatio, -FIELD_LENGTH * 0.5 - 0.65);
-    updateSmoke(this.bottomBarnSmoke, bottomHpRatio, FIELD_LENGTH * 0.5 + 0.65);
+    updateSmoke(this.topBarnSmoke, topHpRatio, topBaseZ);
+    updateSmoke(this.bottomBarnSmoke, bottomHpRatio, bottomBaseZ);
 
     const nowPulse = Math.sin(sim.elapsedSec * 7) * 0.5 + 0.5;
+    const dangerPulse = Math.sin(sim.elapsedSec * 12) * 0.5 + 0.5;
     const goldenLane =
       sim.activeEvent?.kind === 'golden_lane' ? sim.activeEvent.lane : -1;
 
@@ -1145,20 +1635,67 @@ export class SheepArena3D {
       mat.opacity = 0.74 + (1 - padPulse) * 0.18;
     }
 
+    // Compute per-lane danger warnings & live clash seams so the arena feels tactically alive
     for (let i = 0; i < LANE_COUNT; i++) {
+      let laneDanger = false;
+      let clashSeamZSum = 0;
+      let clashCount = 0;
+      let myWinningSum = 0;
+
+      for (const s of sim.sheep) {
+        if (s.lane !== i) continue;
+        if (s.team === topTeam && (flipPerspective ? s.y <= 0.34 : s.y >= 0.66)) {
+          laneDanger = true;
+        }
+        if (s.clashing) {
+          clashSeamZSum += this.mapZ(s.y, flipPerspective);
+          clashCount += 1;
+          if (s.team === bottomTeam) {
+            myWinningSum += s.winningPush;
+          }
+        }
+      }
+
+      const clashRing = this.laneClashRings[i];
+      if (clashRing) {
+        if (clashCount > 0) {
+          clashRing.visible = true;
+          clashRing.position.set((i - 2) * LANE_WIDTH, 0.14, clashSeamZSum / clashCount);
+          const clashScale = 0.95 + Math.sin(sim.elapsedSec * 14 + i) * 0.18;
+          clashRing.scale.setScalar(clashScale);
+          clashRing.rotation.z = sim.elapsedSec * 3.5;
+          const rMat = clashRing.material as THREE.MeshBasicMaterial;
+          rMat.color.setHex(
+            myWinningSum > 0 ? 0x38bdf8 : myWinningSum < 0 ? 0xfb7185 : 0xfacc15,
+          );
+          rMat.opacity = 0.55 + dangerPulse * 0.35;
+        } else {
+          clashRing.visible = false;
+        }
+      }
+
       const pad = this.laneDropPads[i];
       if (pad) {
         const padMat = pad.material as THREE.MeshBasicMaterial;
         const isHovered = hoveredLane === i && sim.winner === null;
         const isGolden = goldenLane === i;
+        padMat.color.setHex(laneDanger ? 0xfca5a5 : isGolden ? 0xfef08a : 0xffffff);
         padMat.opacity = isHovered
           ? 0.98
-          : isGolden
-            ? 0.9
+          : laneDanger
+            ? 0.72 + dangerPulse * 0.28
+            : isGolden
+              ? 0.92
+              : myTeamReady
+                ? 0.58 + padPulse * 0.24
+                : 0.28;
+        const padScale = isHovered
+          ? 1.16
+          : laneDanger
+            ? 1.04 + dangerPulse * 0.12
             : myTeamReady
-              ? 0.58 + padPulse * 0.24
-              : 0.28;
-        const padScale = isHovered ? 1.12 : myTeamReady ? 0.98 + padPulse * 0.06 : 0.9;
+              ? 0.98 + padPulse * 0.06
+              : 0.9;
         pad.scale.setScalar(padScale);
       }
 
@@ -1167,7 +1704,10 @@ export class SheepArena3D {
       const turbo = sim.laneTurbo[i];
       if (eff && eff.flash > 0.02) {
         hiMat.color.setHex(eff.team === 'P1' ? 0x60a5fa : 0xf87171);
-        hiMat.opacity = eff.flash * 0.36;
+        hiMat.opacity = eff.flash * 0.42;
+      } else if (laneDanger && sim.winner === null) {
+        hiMat.color.setHex(0xef4444);
+        hiMat.opacity = 0.12 + dangerPulse * 0.22;
       } else if (goldenLane === i) {
         hiMat.color.setHex(0xfacc15);
         hiMat.opacity = 0.22 + nowPulse * 0.16;
@@ -1176,7 +1716,7 @@ export class SheepArena3D {
         hiMat.opacity = 0.16 + nowPulse * 0.14;
       } else if (hoveredLane === i && sim.winner === null) {
         hiMat.color.setHex(0xffffff);
-        hiMat.opacity = 0.24;
+        hiMat.opacity = 0.26;
       } else {
         hiMat.opacity = 0;
       }
@@ -1194,8 +1734,8 @@ export class SheepArena3D {
       }
       const px = (p.lane - 2) * LANE_WIDTH;
       const pz = this.mapZ(p.y, flipPerspective);
-      group.position.set(px, 0.55 + Math.sin(p.bobPhase) * 0.18, pz);
-      group.rotation.y = p.bobPhase * 0.65;
+      group.position.set(px, 0.55 + Math.sin(p.bobPhase) * 0.2, pz);
+      group.rotation.y = p.bobPhase * 0.75;
       const blink = p.life < 2.5 ? 0.55 + Math.abs(Math.sin(p.life * 10)) * 0.45 : 1;
       group.scale.setScalar(blink);
     }
@@ -1206,7 +1746,7 @@ export class SheepArena3D {
       }
     }
 
-    // Sync Sheep 3D Models
+    // Sync Sheep 3D Models with Elastic Spawn Leap-In & Rhythmic Headbutt Lunges
     const activeSheepIds = new Set<number>();
     for (const s of sim.sheep) {
       activeSheepIds.add(s.id);
@@ -1222,58 +1762,100 @@ export class SheepArena3D {
         );
         this.scene.add(rig.root);
         this.sheepRigs.set(s.id, rig);
+        this.sheepBirthTime.set(s.id, sim.elapsedSec);
       }
 
       const faceUpfield = flipPerspective ? s.team === 'P2' : s.team === 'P1';
       const scaled = 1.62 * s.visualScale;
-      rig.actorGroup.rotation.y = faceUpfield ? Math.PI : 0;
-      rig.actorGroup.scale.setScalar(scaled);
-      rig.contactShadow.scale.setScalar(scaled * 1.05);
-      rig.teamRing.scale.setScalar(scaled * 0.95);
-      rig.weightSprite.position.y = 1.56 * scaled;
+      const birth = this.sheepBirthTime.get(s.id) ?? sim.elapsedSec;
+      const age = Math.max(0, sim.elapsedSec - birth);
 
-      const worldX = (s.lane - 2) * LANE_WIDTH;
-      const worldZ = this.mapZ(s.y, flipPerspective);
+      // Elastic cartoon leap-in & squash-and-stretch on spawn (first 0.34s)
+      let spawnJumpY = 0;
+      let stretchX = 1;
+      let stretchY = 1;
+      if (age < 0.34) {
+        const t = age / 0.34;
+        if (t < 0.65) {
+          const airT = t / 0.65;
+          spawnJumpY = Math.sin(airT * Math.PI) * 0.72;
+          stretchY = 1 + Math.sin(airT * Math.PI) * 0.18;
+          stretchX = 1 - Math.sin(airT * Math.PI) * 0.09;
+        } else {
+          // Bouncy landing squash
+          const landT = (t - 0.65) / 0.35;
+          const squash = Math.sin(landT * Math.PI) * 0.18;
+          stretchY = 1 - squash;
+          stretchX = 1 + squash * 0.85;
+        }
+      }
+
       const isFrozen = s.frozenTimer > 0;
       const isFury = s.furyTimer > 0;
 
+      // Rhythmic headbutt lunge forward & impact squash when clashing!
+      let clashLungeZ = 0;
+      if (!isFrozen && s.clashing) {
+        const beat = Math.max(0, Math.sin(s.phase * 2.1));
+        const slam = beat * beat;
+        const forwardSign = faceUpfield ? -1 : 1;
+        clashLungeZ = forwardSign * slam * 0.22;
+        stretchX *= 1 + slam * 0.1;
+        stretchY *= 1 - slam * 0.08;
+      }
+
+      rig.actorGroup.rotation.y = faceUpfield ? Math.PI : 0;
+      rig.actorGroup.scale.set(scaled * stretchX, scaled * stretchY, scaled * stretchX);
+      rig.contactShadow.scale.setScalar(scaled * Math.max(0.68, 1.05 - spawnJumpY * 0.28));
+      rig.teamRing.scale.setScalar(scaled * (0.95 + (s.clashing ? Math.sin(s.phase * 4) * 0.05 : 0)));
+      rig.weightSprite.position.y = 1.56 * scaled + spawnJumpY * 0.35;
+
+      const worldX = (s.lane - 2) * LANE_WIDTH;
+      const worldZ = this.mapZ(s.y, flipPerspective);
+
       const bounceY = isFrozen
         ? 0
-        : Math.abs(Math.sin(s.phase)) * (s.clashing ? 0.04 : 0.09);
-      const jitterX = !isFrozen && s.clashing ? Math.sin(s.phase * 5.2) * 0.045 : 0;
+        : Math.abs(Math.sin(s.phase)) * (s.clashing ? 0.05 : 0.11);
+      const jitterX = !isFrozen && s.clashing ? Math.sin(s.phase * 5.2) * 0.055 : 0;
 
-      rig.root.position.set(worldX + jitterX, bounceY, worldZ);
+      rig.root.position.set(worldX + jitterX, bounceY + spawnJumpY, worldZ + clashLungeZ);
 
-      const swing = isFrozen ? 0 : Math.sin(s.phase) * (s.clashing ? 0.55 : 0.72);
+      const swing = isFrozen ? 0 : Math.sin(s.phase) * (s.clashing ? 0.62 : 0.78);
       rig.legs[0].rotation.x = swing;
       rig.legs[1].rotation.x = -swing;
       rig.legs[2].rotation.x = -swing;
       rig.legs[3].rotation.x = swing;
 
-      rig.headGroup.rotation.x = s.clashing ? 0.28 : Math.sin(s.phase * 0.5) * 0.06;
+      rig.headGroup.rotation.x = isFrozen
+        ? 0
+        : s.clashing
+          ? 0.28 + Math.max(0, Math.sin(s.phase * 2.1)) * 0.22
+          : Math.sin(s.phase * 0.5) * 0.07;
       // Forward charge lean when winning clash, strained tilt when pushed back
       rig.bodyGroup.rotation.x = isFrozen
         ? 0
         : s.clashing
           ? s.winningPush > 0
-            ? 0.16
+            ? 0.2
             : s.winningPush < 0
-              ? -0.22
-              : 0.05
-          : 0;
-      rig.bodyGroup.rotation.z = isFrozen ? 0 : Math.cos(s.phase) * 0.05;
+              ? -0.24
+              : 0.08
+          : isFury
+            ? 0.1
+            : 0;
+      rig.bodyGroup.rotation.z = isFrozen ? 0 : Math.cos(s.phase) * 0.06;
 
       rig.iceCube.visible = isFrozen;
       rig.furyRing.visible = isFury;
       rig.berryRing.visible = s.berryBuffed;
       if (isFury) {
-        rig.furyRing.rotation.z += 0.08;
+        rig.furyRing.rotation.z += 0.1;
       }
       if (s.berryBuffed) {
-        rig.berryRing.rotation.z -= 0.06;
+        rig.berryRing.rotation.z -= 0.07;
       }
       if (rig.fuseSpark) {
-        const sparkPulse = 0.09 + Math.abs(Math.sin(s.phase * 1.4)) * 0.08;
+        const sparkPulse = 0.09 + Math.abs(Math.sin(s.phase * 1.4)) * 0.09;
         rig.fuseSpark.scale.setScalar(sparkPulse);
       }
 
@@ -1301,6 +1883,7 @@ export class SheepArena3D {
       if (!activeSheepIds.has(id)) {
         this.scene.remove(rig.root);
         this.sheepRigs.delete(id);
+        this.sheepBirthTime.delete(id);
       }
     }
 
@@ -1787,6 +2370,12 @@ export class SheepArena3D {
       this.disposeMeshGroup(group);
     }
     this.spellEffectGroups.clear();
+    for (const rp of this.tapRipples) {
+      this.scene.remove(rp.mesh);
+      (rp.mesh.material as THREE.Material).dispose();
+    }
+    this.tapRipples = [];
+    this.sheepBirthTime.clear();
     this.sheepFactory.dispose();
     for (const g of this.sharedGeos) g.dispose();
     for (const m of this.sharedMats) m.dispose();

@@ -1,4 +1,11 @@
-import type { Difficulty, GameMode } from './types';
+import type {
+  Difficulty,
+  DoctrineId,
+  FlockUpgradeId,
+  FlockUpgrades,
+  GameMode,
+  RelicId,
+} from './types';
 
 export type ArenaThemeId = 'meadow' | 'autumn' | 'frost' | 'night';
 export type FlockSkinId = 'classic' | 'sakura' | 'obsidian' | 'golden';
@@ -76,6 +83,164 @@ export interface LeagueTier {
   accentClass: string;
 }
 
+export interface DoctrineConfig {
+  id: DoctrineId;
+  name: string;
+  tagline: string;
+  bonusText: string;
+  accentClass: string;
+}
+
+export interface FlockUpgradeConfig {
+  id: FlockUpgradeId;
+  name: string;
+  description: string;
+  perLevelLabel: string;
+  costs: [number, number, number, number];
+}
+
+export interface RelicConfig {
+  id: RelicId;
+  name: string;
+  tag: string;
+  description: string;
+  accentClass: string;
+}
+
+export const DEFAULT_FLOCK_UPGRADES: FlockUpgrades = {
+  might: 0,
+  bastion: 0,
+  mana_spring: 0,
+  warhorn: 0,
+};
+
+export const DOCTRINES: Record<DoctrineId, DoctrineConfig> = {
+  balanced: {
+    id: 'balanced',
+    name: 'Meadow Tactician',
+    tagline: 'Balanced flock & extra starting crate luck',
+    bonusText: 'All-around sheep odds · +10% Stampede charge',
+    accentClass: 'bg-emerald-600 border-emerald-900 text-white',
+  },
+  swarm: {
+    id: 'swarm',
+    name: 'Swarm Rush',
+    tagline: 'Relentless speed & multi-lane pressure',
+    bonusText: '-14% spawn cooldown · Higher Lamb, Medic & King odds',
+    accentClass: 'bg-sky-600 border-sky-900 text-white',
+  },
+  fortress: {
+    id: 'fortress',
+    name: 'Iron Fortress',
+    tagline: 'Heavy armor, tanky rams & Clutch heals',
+    bonusText: '+25 Barn HP · Higher Knight, Glacier & Titan odds · Clutch +4 HP',
+    accentClass: 'bg-amber-600 border-amber-900 text-white',
+  },
+  arcane: {
+    id: 'arcane',
+    name: 'Arcane Storm',
+    tagline: 'Non-stop spell combos & fast mana flow',
+    bonusText: 'Start +2 Mana · +22% Mana regen · -25% Spell cooldowns',
+    accentClass: 'bg-indigo-600 border-indigo-900 text-white',
+  },
+};
+
+export const DOCTRINE_ORDER: DoctrineId[] = ['balanced', 'swarm', 'fortress', 'arcane'];
+
+export const FLOCK_UPGRADES: Record<FlockUpgradeId, FlockUpgradeConfig> = {
+  might: {
+    id: 'might',
+    name: 'Wool Might',
+    description: 'Boosts barn breakthrough damage and improves rare heavy sheep odds in Solo, Campaign & Endless.',
+    perLevelLabel: '+3 Barn DMG & +Rare Odds',
+    costs: [110, 220, 360, 540],
+  },
+  bastion: {
+    id: 'bastion',
+    name: 'Oak Bastion',
+    description: 'Reinforces your barn walls and heals your barn slightly whenever you pull off a Clutch Block.',
+    perLevelLabel: '+12 Max HP & +2 Clutch Heal',
+    costs: [100, 200, 340, 500],
+  },
+  mana_spring: {
+    id: 'mana_spring',
+    name: 'Arcane Spring',
+    description: 'Accelerates mana regeneration and reduces spell recharge cooldowns across the match.',
+    perLevelLabel: '+8% Mana & -1.8s Cooldown',
+    costs: [120, 240, 380, 560],
+  },
+  warhorn: {
+    id: 'warhorn',
+    name: 'Stampede Horn',
+    description: 'Charges your Stampede Ultimate faster and extends Fury duration on all Stampede sheep.',
+    perLevelLabel: '+10% Ult Charge & +0.5s Fury',
+    costs: [110, 220, 360, 520],
+  },
+};
+
+export const FLOCK_UPGRADE_ORDER: FlockUpgradeId[] = ['might', 'bastion', 'mana_spring', 'warhorn'];
+
+export const RELIC_CATALOG: Record<RelicId, RelicConfig> = {
+  twin_lambs: {
+    id: 'twin_lambs',
+    name: 'Twin Lambs',
+    tag: 'Swarm',
+    description: 'Every 3rd sheep you deploy brings a free Speedy Lamb right behind it!',
+    accentClass: 'from-sky-500 to-blue-700 border-sky-300',
+  },
+  chain_bomber: {
+    id: 'chain_bomber',
+    name: 'Chain Bomber',
+    tag: 'Explosive',
+    description: 'Wool Bombers blast adjacent lanes too and knock enemies back even further.',
+    accentClass: 'from-orange-500 to-red-700 border-amber-300',
+  },
+  vampiric_wool: {
+    id: 'vampiric_wool',
+    name: 'Vampiric Wool',
+    tag: 'Sustain',
+    description: 'Every enemy barn breakthrough restores +6 HP to your own barn.',
+    accentClass: 'from-emerald-500 to-green-700 border-emerald-300',
+  },
+  frostbite_horns: {
+    id: 'frostbite_horns',
+    name: 'Frostbite Horns',
+    tag: 'Control',
+    description: 'Heavy sheep (WT 3+) chill clashing enemies for 1.6s on impact.',
+    accentClass: 'from-cyan-500 to-sky-700 border-cyan-300',
+  },
+  overclock_swap: {
+    id: 'overclock_swap',
+    name: 'Overclock Swap',
+    tag: 'Tempo',
+    description: 'Swap cooldown is halved and swapped-in sheep launch with 2.5s Fury!',
+    accentClass: 'from-violet-500 to-indigo-700 border-violet-300',
+  },
+  arcane_conduit: {
+    id: 'arcane_conduit',
+    name: 'Arcane Conduit',
+    tag: 'Magic',
+    description: 'Crates & Clutch Blocks grant +2 Mana and cut active spell cooldowns by 4s.',
+    accentClass: 'from-indigo-500 to-purple-700 border-indigo-300',
+  },
+  royal_stampede: {
+    id: 'royal_stampede',
+    name: 'Royal Stampede',
+    tag: 'Ultimate',
+    description: 'Stampede summons a Golden King + 2 Horned Rams instead of light sheep!',
+    accentClass: 'from-amber-400 to-orange-600 border-yellow-200',
+  },
+  flock_surge: {
+    id: 'flock_surge',
+    name: 'Flock Surge',
+    tag: 'Synergy',
+    description: 'Stacking 3+ ally sheep in one lane grants +2 extra Weight & speed.',
+    accentClass: 'from-rose-500 to-pink-700 border-rose-300',
+  },
+};
+
+export const RELIC_POOL: RelicId[] = Object.keys(RELIC_CATALOG) as RelicId[];
+
 export interface PlayerProfile {
   coins: number;
   xp: number;
@@ -84,10 +249,13 @@ export interface PlayerProfile {
   matches: number;
   streak: number;
   bestStreak: number;
+  bestEndlessWave: number;
   ownedThemes: ArenaThemeId[];
   equippedTheme: ArenaThemeId;
   ownedSkins: FlockSkinId[];
   equippedSkin: FlockSkinId;
+  equippedDoctrine: DoctrineId;
+  upgrades: FlockUpgrades;
   campaignStars: Record<string, number>; // stageId -> 1 | 2 | 3
   dailyLoginDate: string | null;
   dailyStreakDay: number; // 0..6 (next day index to claim)
@@ -130,25 +298,25 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeConfig> = {
     name: 'Sunlit Meadow',
     subtitle: 'Classic spring grass & oak fences',
     price: 0,
-    swatchPrimary: '#49c43f',
-    swatchSecondary: '#854d0e',
-    skyHex: 0x52c45a,
-    groundHex: 0x3ba845,
-    laneEvenHex: '#49c43f',
-    laneOddHex: '#58d44c',
-    pathTint: 'rgba(217, 185, 118, 0.16)',
-    flowerA: 'rgba(255,255,255,0.65)',
-    flowerB: 'rgba(253,224,71,0.7)',
-    woodHex: 0x854d0e,
-    treeTrunkHex: 0x78350f,
-    treeLeafHex: 0x16a34a,
+    swatchPrimary: '#2f9e38',
+    swatchSecondary: '#7c3f0c',
+    skyHex: 0x38bdf8,
+    groundHex: 0x1e6b2d,
+    laneEvenHex: '#2f9e38',
+    laneOddHex: '#3db846',
+    pathTint: 'rgba(218, 178, 104, 0.30)',
+    flowerA: 'rgba(255,255,255,0.88)',
+    flowerB: 'rgba(250,204,21,0.92)',
+    woodHex: 0x7c3f0c,
+    treeTrunkHex: 0x5c2d0c,
+    treeLeafHex: 0x166534,
     hemiSkyHex: 0xdbeafe,
-    hemiGroundHex: 0x2f6e33,
-    hemiIntensity: 0.85,
-    sunHex: 0xfff4d2,
-    sunIntensity: 1.85,
-    rimHex: 0x93c5fd,
-    rimIntensity: 0.45,
+    hemiGroundHex: 0x1b4d23,
+    hemiIntensity: 0.54,
+    sunHex: 0xfff3d1,
+    sunIntensity: 1.52,
+    rimHex: 0x60a5fa,
+    rimIntensity: 0.42,
   },
   autumn: {
     id: 'autumn',
@@ -291,8 +459,8 @@ export const CAMPAIGN_STAGES: CampaignStage[] = [
     tagline: 'A friendly rival herding speedy lambs.',
     difficulty: 'CASUAL',
     arenaTheme: 'meadow',
-    enemyHp: 100,
-    enemyStartMana: 3,
+    enemyHp: 85,
+    enemyStartMana: 0,
     firstClearCoins: 100,
     repeatCoins: 35,
   },
@@ -304,8 +472,8 @@ export const CAMPAIGN_STAGES: CampaignStage[] = [
     tagline: 'Heavy rams charging across autumn lanes.',
     difficulty: 'NORMAL',
     arenaTheme: 'autumn',
-    enemyHp: 120,
-    enemyStartMana: 4,
+    enemyHp: 100,
+    enemyStartMana: 1,
     firstClearCoins: 150,
     repeatCoins: 45,
   },
@@ -317,8 +485,8 @@ export const CAMPAIGN_STAGES: CampaignStage[] = [
     tagline: 'Starts with extra mana for Freeze & Gust.',
     difficulty: 'NORMAL',
     arenaTheme: 'frost',
-    enemyHp: 130,
-    enemyStartMana: 6,
+    enemyHp: 110,
+    enemyStartMana: 3,
     firstClearCoins: 220,
     repeatCoins: 60,
   },
@@ -330,8 +498,8 @@ export const CAMPAIGN_STAGES: CampaignStage[] = [
     tagline: 'Relentless fierce AI with fortified barn.',
     difficulty: 'FIERCE',
     arenaTheme: 'night',
-    enemyHp: 140,
-    enemyStartMana: 6,
+    enemyHp: 120,
+    enemyStartMana: 3,
     firstClearCoins: 300,
     repeatCoins: 75,
   },
@@ -343,8 +511,8 @@ export const CAMPAIGN_STAGES: CampaignStage[] = [
     tagline: 'Ultimate championship showdown.',
     difficulty: 'FIERCE',
     arenaTheme: 'night',
-    enemyHp: 160,
-    enemyStartMana: 7,
+    enemyHp: 135,
+    enemyStartMana: 4,
     firstClearCoins: 450,
     repeatCoins: 100,
   },
@@ -449,10 +617,13 @@ export function createDefaultProfile(): PlayerProfile {
     matches: legacy.matches,
     streak: legacy.streak,
     bestStreak: legacy.bestStreak,
+    bestEndlessWave: 0,
     ownedThemes: ['meadow'],
     equippedTheme: 'meadow',
     ownedSkins: ['classic'],
     equippedSkin: 'classic',
+    equippedDoctrine: 'balanced',
+    upgrades: { ...DEFAULT_FLOCK_UPGRADES },
     campaignStars: {},
     dailyLoginDate: null,
     dailyStreakDay: 0,
@@ -510,10 +681,21 @@ export function loadProfile(): PlayerProfile {
       matches: Math.max(0, Number(parsed.matches) || 0),
       streak: Math.max(0, Number(parsed.streak) || 0),
       bestStreak: Math.max(0, Number(parsed.bestStreak) || 0),
+      bestEndlessWave: Math.max(0, Number(parsed.bestEndlessWave) || 0),
       ownedThemes,
       equippedTheme,
       ownedSkins,
       equippedSkin,
+      equippedDoctrine:
+        parsed.equippedDoctrine && parsed.equippedDoctrine in DOCTRINES
+          ? parsed.equippedDoctrine
+          : 'balanced',
+      upgrades: {
+        might: Math.max(0, Math.min(4, Number(parsed.upgrades?.might) || 0)),
+        bastion: Math.max(0, Math.min(4, Number(parsed.upgrades?.bastion) || 0)),
+        mana_spring: Math.max(0, Math.min(4, Number(parsed.upgrades?.mana_spring) || 0)),
+        warhorn: Math.max(0, Math.min(4, Number(parsed.upgrades?.warhorn) || 0)),
+      },
       campaignStars:
         parsed.campaignStars && typeof parsed.campaignStars === 'object'
           ? parsed.campaignStars
@@ -611,6 +793,40 @@ export function isCampaignStageUnlocked(profile: PlayerProfile, stageIndex: numb
   return Boolean(prevStage && (profile.campaignStars[prevStage.id] ?? 0) > 0);
 }
 
+export function buyFlockUpgrade(
+  profile: PlayerProfile,
+  id: FlockUpgradeId,
+): { profile: PlayerProfile; upgraded: boolean; newLevel: number } {
+  const cfg = FLOCK_UPGRADES[id];
+  const curr = profile.upgrades[id] ?? 0;
+  if (curr >= cfg.costs.length) {
+    return { profile, upgraded: false, newLevel: curr + 1 };
+  }
+  const cost = cfg.costs[curr];
+  if (profile.coins < cost) {
+    return { profile, upgraded: false, newLevel: curr + 1 };
+  }
+  const updated: PlayerProfile = {
+    ...profile,
+    coins: profile.coins - cost,
+    upgrades: {
+      ...profile.upgrades,
+      [id]: curr + 1,
+    },
+  };
+  saveProfile(updated);
+  return { profile: updated, upgraded: true, newLevel: curr + 2 };
+}
+
+export function equipDoctrine(profile: PlayerProfile, doctrine: DoctrineId): PlayerProfile {
+  const updated: PlayerProfile = {
+    ...profile,
+    equippedDoctrine: doctrine,
+  };
+  saveProfile(updated);
+  return updated;
+}
+
 export function applyMatchOutcome(
   profile: PlayerProfile,
   opts: {
@@ -624,6 +840,7 @@ export function applyMatchOutcome(
     myPickups: number;
     myDamage: number;
     campaignStage: CampaignStage | null;
+    endlessWavesCleared?: number;
   },
 ): { profile: PlayerProfile; reward: MatchRewardSummary } {
   const today = getTodayKey();
@@ -656,18 +873,32 @@ export function applyMatchOutcome(
     nextCampaignStars[opts.campaignStage.id] = Math.max(prevStars, starsEarned);
   }
 
-  const performanceBonus = Math.min(25, Math.floor(opts.myDamage / 18) + opts.myPickups * 4);
+  const endlessCleared = Math.max(0, opts.endlessWavesCleared ?? 0);
+  if (endlessCleared > 0) {
+    bossBounty += endlessCleared * 45;
+  }
+
+  const performanceBonus = Math.min(35, Math.floor(opts.myDamage / 18) + opts.myPickups * 4);
   const totalCoins = baseCoins + winBonus + bossBounty + performanceBonus;
 
-  const xpGained = (opts.won ? 55 : 25) + Math.min(30, opts.mySpawned);
+  const xpGained = (opts.won ? 55 : 25) + Math.min(35, opts.mySpawned) + endlessCleared * 25;
   const nextXp = profile.xp + xpGained;
   const newLevel = getLevelFromXp(nextXp).level;
   const leveledUp = newLevel > prevLevel;
 
   let trophyDelta = 0;
   if (opts.mode === 'ONLINE' || opts.mode === 'VS_AI') {
-    if (opts.won) {
-      trophyDelta = opts.mode === 'ONLINE' ? 30 : opts.difficulty === 'FIERCE' ? 24 : opts.difficulty === 'NORMAL' ? 18 : 12;
+    if (opts.won || endlessCleared >= 2) {
+      trophyDelta =
+        endlessCleared >= 2
+          ? Math.min(45, endlessCleared * 10)
+          : opts.mode === 'ONLINE'
+            ? 30
+            : opts.difficulty === 'FIERCE'
+              ? 24
+              : opts.difficulty === 'NORMAL'
+                ? 18
+                : 12;
     } else if (!opts.draw && profile.trophies > 0) {
       trophyDelta = opts.mode === 'ONLINE' ? -12 : -6;
     }
@@ -676,7 +907,7 @@ export function applyMatchOutcome(
   const nextStreak =
     opts.mode === 'LOCAL_2P'
       ? profile.streak
-      : opts.won
+      : opts.won || endlessCleared >= 2
         ? profile.streak + 1
         : 0;
 
@@ -688,7 +919,7 @@ export function applyMatchOutcome(
     let delta = 0;
     switch (q.metric) {
       case 'wins':
-        delta = opts.won ? 1 : 0;
+        delta = opts.won || endlessCleared >= 1 ? 1 : 0;
         break;
       case 'matches':
         delta = 1;
@@ -714,10 +945,11 @@ export function applyMatchOutcome(
     coins: profile.coins + totalCoins + (leveledUp ? 50 : 0),
     xp: nextXp,
     trophies: Math.max(0, profile.trophies + trophyDelta),
-    wins: profile.wins + (opts.mode !== 'LOCAL_2P' && opts.won ? 1 : 0),
+    wins: profile.wins + (opts.mode !== 'LOCAL_2P' && (opts.won || endlessCleared >= 1) ? 1 : 0),
     matches: profile.matches + (opts.mode !== 'LOCAL_2P' ? 1 : 0),
     streak: nextStreak,
     bestStreak: Math.max(profile.bestStreak, nextStreak),
+    bestEndlessWave: Math.max(profile.bestEndlessWave, endlessCleared),
     campaignStars: nextCampaignStars,
     questsDate: today,
     quests: updatedQuests,
